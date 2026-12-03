@@ -316,7 +316,17 @@
   }
   function view() {
     if (['home', 'holds', 'records'].indexOf(S.view) >= 0) S.view = 'prod';   // v2.18.0: sem Início
-    return secWarnings(S.view) + view0();
+    if (SET_VIEWS.indexOf(S.view) < 0) S.setOpen = false;   // ao sair das Definições volta a fechar
+    return secWarnings(S.view) + (SET_VIEWS.indexOf(S.view) >= 0 && !settingsOpen() ? viewSetLock() : view0());
+  }
+  // wsl (Zhax, 03-12-2026): Definições só abrem com PIN (Supervisor, Chief Miller, Head Miller ou PM); sem nenhum PIN definido abrem livres
+  const SET_VIEWS = ['settings', 'limits', 'prodset', 'codes'];
+  const settingsOpen = () => !!S.setOpen || !PIN_ROLES.some(k => S.rolePins[k]);
+  const viewSetLock = () => `<section class="card"><h2>${esc(t('nav_settings'))}</h2>${pinFld('setPin')}
+      <button class="btn primary" id="setUnlock">${esc(t('setOpen'))}</button></section>`;
+  async function setUnlock() {
+    const w = await who(($('#setPin') || {}).value, TOP_ROLES, 'settings'); if (w.err) return toast(w.err);
+    S.setOpen = true; render(); window.scrollTo(0, 0);
   }
   function view0() {
     switch (S.view) {
@@ -1131,7 +1141,7 @@
     if (pel) return PU.onClick(pel);
     const rc = e.target.closest('[data-reccat]');
     if (rc) { S.recCat = rc.dataset.reccat || ''; render(); return; }
-    const el = e.target.closest('[data-nav],[data-newsample],[data-wopen],[data-wsave],[data-phys],[data-haction],[data-detail],[data-correct],[data-repday],#saveSample,#waParse,#waImport,#closeModal,#genXlsx,#sendXlsx,#savePin,#openLimits,#saveLimits,#saveLines,#askNotif,#testAlert,#exportBk,#exportLim');
+    const el = e.target.closest('[data-nav],[data-newsample],[data-wopen],[data-wsave],[data-phys],[data-haction],[data-detail],[data-correct],[data-repday],#saveSample,#waParse,#waImport,#closeModal,#genXlsx,#sendXlsx,#savePin,#openLimits,#saveLimits,#saveLines,#askNotif,#testAlert,#exportBk,#exportLim,#setUnlock');
     if (!el) return;
     if (el.dataset.nav) { S.view = el.dataset.nav; S.modal = null; if (S.view === 'prodset') S.prodDraft = null; if (S.view === 'sample' && !S.form) newForm(); render(); window.scrollTo(0, 0); return; }
     if (el.dataset.repday) { S.repDay = el.dataset.repday; S.view = 'report'; render(); return; }
@@ -1150,6 +1160,7 @@
       case 'genXlsx': return genExcel();
       case 'sendXlsx': return sendExcel();
       case 'savePin': return savePin();
+      case 'setUnlock': return setUnlock();
       case 'openLimits': if (!products().length) return toast(t('notConfigured')); S.view = 'limits'; S.limitsDraft = null; render(); return;
       case 'saveLimits': return saveLimits();
       case 'saveLines': return saveLines();

@@ -1664,7 +1664,7 @@ window.ProdUI = function (C) {
       ${T.map(p => `<tr><td>${esc(C.prodName(p.productId))}</td><td>${esc(p.bins.join(', '))}</td><td>${fmtKg(p.kg)}${p.unknown ? ' <small>(' + esc(t('binsNoReading', { n: p.unknown })) + ')</small>' : ''}</td><td>${p.pct == null ? '—' : esc(String(p.pct).replace('.', ',')) + ' %'}</td></tr>`).join('')}</table></div></section>`;
   }
   // wsl (Zhax, 03-12-2026): retenção no CQ — sem explicações, só o PIN (as regras de cada função continuam a valer)
-  const holdFormHtml = f => `<div class="holdform">${C.pinFld('hd_pin', t('pinOnly'))}
+  const holdFormHtml = f => `<div class="holdform">${C.pinFld('hd_pin', t('pinOnly'))}<label class="fld"><small>${esc(t('holdNoteOpt'))}</small><input id="hd_note" value="${esc(f.reason || '')}"></label>
           <button class="btn primary small" data-pact="holdsave">${esc(t(f.release ? 'holdReleaseBtn' : 'holdBtn'))}</button> <button class="btn ghost small" data-pact="holdcancel">${esc(t('cancel'))}</button></div>`;
   function holdsCard() {
     const H = holds(), f = S.holdForm, B = P.holdableBins(S.cfgP);
@@ -1692,7 +1692,7 @@ window.ProdUI = function (C) {
   }
   const productBinIds = () => (S.cfgP.bins || []).map(b => b.id);
   async function holdSave() {
-    const f = S.holdForm, reason = String(f.reason || '').trim() || t(f.release ? 'holdReleaseAuto' : 'holdAuto');
+    const f = S.holdForm, reason = String(($('#hd_note') || {}).value || f.reason || '').trim() || t(f.release ? 'holdReleaseAuto' : 'holdAuto');   // nota opcional
     const wh = await C.who(($('#hd_pin') || {}).value, ['sup', 'chief', 'head', 'pm']); if (wh.err) return C.toast(wh.err); const by = wh.title;
     const E = P.validateHold({ binId: f.binId, reason, by }, S.cfgP, holds(), f.release);
     if (E.length) return C.toast(E.map(x => t(x)).join(' · '));
