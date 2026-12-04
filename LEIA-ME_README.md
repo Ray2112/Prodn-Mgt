@@ -1,4 +1,9 @@
-# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.27.0
+# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.28.0
+
+> **v2.28.0 — Definições só com PIN (Supervisor ou acima); Produtos: sem «Zero», Quantidade e Definir conteúdo passam para Definições; todos os ecrãs pedem só «PIN»; reter bin no CQ com PIN e nota opcional; libertar exige motivo escrito (Zhax, 03/04-12-2026).**
+>
+> *EN:* Settings opens only with a Supervisor-or-above PIN; Products: Zero removed, Quantity and Set content moved to Settings (shift leaders no longer reach them); every screen asks only for "PIN"; QC bin hold = PIN + optional note; release needs a written reason.
+>
 
 > **v2.27.0 — Ronda 3: «Introduza o PIN» sem n.º de caracteres; «Se Outro»; plansifter com lista de várias máquinas; arranque de reprocessamento (hora, sacos, secção pneumática); só a última ordem fechada; campo Duração nas paragens e avarias; amostragem do milho no CQ; sem notas SA R.63; cor da fuba realçada. Amostra de milho não conforme: o Supervisor ou acima retém e liberta a bin D/M com o PIN, na própria tabela.
 >

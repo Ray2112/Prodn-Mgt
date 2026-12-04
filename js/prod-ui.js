@@ -1663,8 +1663,11 @@ window.ProdUI = function (C) {
     return `<section class="card"><h3>${esc(t('prodTotals'))}</h3><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('product'))}</th><th>${esc(t('bins'))}</th><th>kg</th><th>${esc(t('loadPct'))}</th></tr>
       ${T.map(p => `<tr><td>${esc(C.prodName(p.productId))}</td><td>${esc(p.bins.join(', '))}</td><td>${fmtKg(p.kg)}${p.unknown ? ' <small>(' + esc(t('binsNoReading', { n: p.unknown })) + ')</small>' : ''}</td><td>${p.pct == null ? '—' : esc(String(p.pct).replace('.', ',')) + ' %'}</td></tr>`).join('')}</table></div></section>`;
   }
-  const holdFormHtml = f => `<div class="holdform"><label class="fld req">${esc(t(f.release ? 'holdReleaseReason' : 'holdReason'))}<textarea rows="2" id="hd_reason">${esc(f.reason || '')}</textarea></label>
-          <label class="fld req">${esc(t('pin'))}<input type="password" maxlength="4" id="hd_pin"></label>
+  // wsl (Zhax, 03-12-2026): retenção no CQ — sem explicações, só o PIN (as regras de cada função continuam a valer)
+  // v2.28.0 (Zhax, 04-12-2026): libertar uma bin retida exige motivo escrito; reter continua com nota opcional
+  const holdFormHtml = f => `<div class="holdform">${C.pinFld('hd_pin', t('pinOnly'))}${f.release
+          ? `<label class="fld req">${esc(t('holdReleaseReason'))}<input id="hd_note" value=""></label>`
+          : `<label class="fld"><small>${esc(t('holdNoteOpt'))}</small><input id="hd_note" value="${esc(f.reason || '')}"></label>`}
           <button class="btn primary small" data-pact="holdsave">${esc(t(f.release ? 'holdReleaseBtn' : 'holdBtn'))}</button> <button class="btn ghost small" data-pact="holdcancel">${esc(t('cancel'))}</button></div>`;
   function holdsCard() {
     const H = holds(), f = S.holdForm, B = P.holdableBins(S.cfgP);
@@ -1679,7 +1682,7 @@ window.ProdUI = function (C) {
     const n = Object.keys(H).length, held = B.filter(b => H[b.id]), free = B.filter(b => !H[b.id]);
     // v2.23.0 (Zhax, 26-11-2026): no CQ — bins não conformes primeiro, a pedir autorização do Supervisor (ou acima) para libertar
     return `<section class="card"><h3>${esc(t('ncTitle'))}${n ? ` <span class="chip d-reject">${n}</span>` : ''}</h3>
-      ${held.length ? `<div class="banner b-reject">${esc(t('ncNeedSup'))}</div>${held.map(row).join('')}` : `<p class="sub">${esc(t('ncNone'))}</p>`}
+      ${held.length ? held.map(row).join('') : `<p class="sub">${esc(t('ncNone'))}</p>`}
       <details ${f && !f.mq && !H[f.binId] ? 'open' : ''}><summary>${esc(t('ncHoldOther'))}</summary>${free.map(row).join('')}</details></section>`;
   }
   // v2.23.0: amostra do CQ «reject» com bin de destino → a bin fica retida automaticamente (libertar só com PIN de Supervisor ou acima)
@@ -1692,7 +1695,9 @@ window.ProdUI = function (C) {
   }
   const productBinIds = () => (S.cfgP.bins || []).map(b => b.id);
   async function holdSave() {
-    const f = S.holdForm, reason = ($('#hd_reason') || {}).value || '';
+    const f = S.holdForm, note = String(($('#hd_note') || {}).value || '').trim();
+    if (f.release && !note) return C.toast(t('holdReleaseNeed'));   // v2.28.0: motivo obrigatório na libertação (antes de pedir o PIN)
+    const reason = f.release ? note : (note || String(f.reason || '').trim() || t('holdAuto'));   // retenção: nota opcional
     const wh = await C.who(($('#hd_pin') || {}).value, ['sup', 'chief', 'head', 'pm']); if (wh.err) return C.toast(wh.err); const by = wh.title;
     const E = P.validateHold({ binId: f.binId, reason, by }, S.cfgP, holds(), f.release);
     if (E.length) return C.toast(E.map(x => t(x)).join(' · '));
@@ -1706,17 +1711,25 @@ window.ProdUI = function (C) {
   }
   function holdIssues() { const H = holds(); return Object.keys(H).map(id => t('holdIssue', { b: id, r: H[id].reason })); }
   function viewBins() {
-    const a = S.binAct;
     // v2.18.0 (Zhax, 26-11-2026): Bin | Quantidade | Tipo | Grau | Data de enchimento | Retenção; o chefe de turno grava a quantidade; total por grau
     const qtyTbl = productsCard() + `<!-- v2.17 -->` + (false ? `<section class="card"><h3>${esc(t('binQtyTitle'))}</h3><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('product'))}</th><th>kg</th><th>%</th></tr>${S.cfgP.bins.map(b => {
       const st = P.binState(b.id, S.binEvents), lv = levelOf(b.id) || {};
       return `<tr><td><b>${esc(b.id)}</b></td><td>${esc(st.productId ? C.prodName(st.productId) : t('binEmpty'))}</td><td>${isNum(lv.kg) ? fmtKg(lv.kg) : '—'}</td><td>${isNum(lv.pct) ? esc(String(lv.pct).replace('.', ',')) + ' %' : '—'}</td></tr>`; }).join('')}</table></div></section>` : '');
     return qtyTbl + totalsCard() +   // v2.22.0: retenções no Controlo de Qualidade
-      `<section class="card"><h3>${esc(t('ptab_bins'))}</h3>
-      ${S.cfgP.bins.map(b => {
+      `<section class="card"><h3>${esc(t('ptab_bins'))}</h3>${S.cfgP.bins.map(b => binRow(b, BIN_ACTS_TAB)).join('')}</section>`;
+  }
+  // wsl (Zhax, 03-12-2026): no separador Produtos só Saída e Marcar vazia; «Zero» retirado (igual a Marcar vazia);
+  // Quantidade e Definir conteúdo passam para Definições → Bins de produto
+  const BIN_ACTS_TAB = ['out', 'empty'], BIN_ACTS_SET = ['set', 'qty'];
+  function binSettingsCard() {
+    return `<section class="card"><h3>${esc(t('binSetTitle'))}</h3>${S.cfgP.bins.map(b => binRow(b, BIN_ACTS_SET)).join('')}</section>`;
+  }
+  function binRow(b, acts) {
+        const a = S.binAct;
         const st = P.binState(b.id, S.binEvents);
         const job = st.jobUid ? S.jobs.find(j => j.uid === st.jobUid) : null;
-        const mine = a && a.id === b.id ? a.mode : null;
+        const mine = a && a.id === b.id && acts.indexOf(a.mode) >= 0 ? a.mode : null;
+        const btn = (k, cls, lab) => acts.indexOf(k) >= 0 ? `<button class="btn ${cls} small" data-binact="${k}" data-bin="${esc(b.id)}">${esc(t(lab))}</button>` : '';
         return `<div class="rowitem"><div class="row between"><span><b>${esc(b.id)}</b> <small>${esc(t('fedBy'))} ${esc(b.lines.join('/'))}${isNum(b.capKg) ? ' · ' + fmtKg(b.capKg) + ' kg' : ''}</small></span>
           <span class="chip ${st.productId ? 'd-warn' : 'd-accept'}">${esc(st.productId ? C.prodName(st.productId) : t('binEmpty'))}</span></div>${levelBar(b.id)}
           ${st.since ? `<small>${esc(t('since'))} ${esc(C.fmtDT(st.since))}${job ? ' · ' + esc(C.lineName(job.lineId)) + (job.status === 'running' ? ' (' + esc(t('js_running')) + ')' : '') : ''}${st.last && st.last.by ? ' · ' + esc(st.last.by) : ''}</small>` : ''}
@@ -1726,12 +1739,9 @@ window.ProdUI = function (C) {
               <label class="fld">${esc(t('notes'))}<input id="ba_note"></label>` : ''}
             ${mine === 'qty' ? `<label class="fld req">${esc(t('binQtyKg'))}<input inputmode="decimal" id="ba_qkg"></label>` : ''}
             ${mine === 'set' || (mine === 'qty' && !st.productId) ? `<label class="fld ${mine === 'set' ? 'req' : ''}">${esc(t('product'))}<select id="ba_prod"><option value="">—</option>${C.products().map(p => `<option value="${esc(p.id)}">${esc(C.prodName(p.id))}</option>`).join('')}</select></label>` : ''}
-            ${mine === 'zero' ? `<p><b>${esc(t('binZeroAsk', { b: b.id }))}</b></p>` : ''}
-
             ${mine === 'empty' ? `<p class="sub">${esc(t('emptyBinNote'))}</p>` : ''}${C.pinFld('ba_pin')}
-            <button class="btn primary small" data-pact="${mine === 'set' ? 'setbin' : mine === 'out' ? 'outbin' : mine === 'qty' || mine === 'zero' ? 'qtybin' : 'emptybin'}">${esc(t('save'))}</button> <button class="btn ghost small" data-pact="cancelba">${esc(t('cancel'))}</button></div>`
-          : `<div class="row">${st.productId ? `<button class="btn small" data-binact="out" data-bin="${esc(b.id)}">${esc(t('binOutBtn'))}</button>` : ''}${st.productId ? `<button class="btn ghost small" data-binact="empty" data-bin="${esc(b.id)}">${esc(t('binEmptyBtn'))}</button>` : ''}<button class="btn ghost small" data-binact="set" data-bin="${esc(b.id)}">${esc(t('binSetBtn'))}</button><button class="btn small" data-binact="qty" data-bin="${esc(b.id)}">${esc(t('binQtyBtn'))}</button><button class="btn ghost small" data-binact="zero" data-bin="${esc(b.id)}">${esc(t('binZeroBtn'))}</button></div>`}</div>`;
-      }).join('')}</section>`;
+            <button class="btn primary small" data-pact="${mine === 'set' ? 'setbin' : mine === 'out' ? 'outbin' : mine === 'qty' ? 'qtybin' : 'emptybin'}">${esc(t('save'))}</button> <button class="btn ghost small" data-pact="cancelba">${esc(t('cancel'))}</button></div>`
+          : `<div class="row">${st.productId ? btn('out', '', 'binOutBtn') + btn('empty', 'ghost', 'binEmptyBtn') : ''}${btn('set', 'ghost', 'binSetBtn')}${btn('qty', '', 'binQtyBtn')}</div>`}</div>`;
   }
   const PTYPES = ['Branco', 'Amarelo'], PGRADES = ['1', '2'];
   function productRow(b) {
@@ -1801,10 +1811,10 @@ window.ProdUI = function (C) {
     S.stockForm = { levels, by: S.operator };
   }
   const stockMsg = e => t((e.warn ? 'jw_' : 'je_') + e.code, { bin: e.bin, cap: isNum(e.cap) ? fmtKg(e.cap) : '', kg: isNum(e.kg) ? fmtKg(e.kg) : '', max: e.max || '', current: e.current ? C.prodName(e.current) : '' });
-  // v2.16.0: quantidade ou zero de uma só bin (separador Silos de produto) grava-se como leitura dessa bin
+  // v2.16.0: quantidade de uma só bin (wsl 03-12-2026: em Definições → Bins de produto) grava-se como leitura dessa bin
   async function binQty() {
     const a = S.binAct, st = P.binState(a.id, S.binEvents);
-    const kg = a.mode === 'zero' ? '0' : (($('#ba_qkg') || {}).value || '').trim();
+    const kg = (($('#ba_qkg') || {}).value || '').trim();
     if (!kg) return C.toast(t('binQtyKg'));
     const w = await whoP('ba_pin'); if (!w) return;
     return stockSave({ levels: { [a.id]: { kg, productId: st.productId || (($('#ba_prod') || {}).value) || '' } }, by: w.title, scope: 'bin' });
@@ -1866,6 +1876,7 @@ window.ProdUI = function (C) {
     return ctxCard + `<section class="card"><h3>${esc(t('prodSettings'))}</h3>
       <p class="sub">${esc(t('prodSettingsSummary', { c: lineIds().map(id => id + ' ' + fmtKg(c.lineKgDay[id]) + ' kg/d').join(' · '), d: lineIds().map(id => id + ' ' + fmtKg(P.dampenerMax(c, id))).join(' · '), b: c.bins.length }))}</p>
       <button class="btn" data-nav="prodset">${esc(t('editProdSettings'))}</button></section>
+      ${binSettingsCard()}
       <section class="card"><h3>${esc(t('dx_title'))}</h3>
       <p class="sub">${esc(dbSess() && dbSess().refreshToken ? t('dx_on') : t('dx_off'))}</p>
       ${daySyncLine()}
@@ -2066,7 +2077,7 @@ window.ProdUI = function (C) {
     if (el.dataset.logact) { S.logAct = { uid: el.dataset.uid, mode: el.dataset.logact === 'close' ? 'close' : 'void' }; keepScroll(); return; }
     if (el.dataset.shsel) { const [d, p] = el.dataset.shsel.split('|'); S.shiftSel = { day: d, period: p === 'N' ? 'N' : 'D' }; keepScroll(); return; }
     if (el.dataset.hold) { S.holdForm = { binId: el.dataset.hold, release: !!el.dataset.release, mq: !!el.dataset.mqhold, sampleUid: el.dataset.suid || null, reason: el.dataset.reason || '' }; keepScroll(); return; }
-    if (el.dataset.binact) { S.binAct = { id: el.dataset.bin, mode: ['set', 'out', 'qty', 'zero'].indexOf(el.dataset.binact) >= 0 ? el.dataset.binact : 'empty' }; keepScroll(); return; }
+    if (el.dataset.binact) { S.binAct = { id: el.dataset.bin, mode: ['set', 'out', 'qty'].indexOf(el.dataset.binact) >= 0 ? el.dataset.binact : 'empty' }; keepScroll(); return; }
     switch (el.dataset.pact) {
       case 'newjob': newJobForm(); keepScroll(); return;
       case 'rpnew': S.rpForm = {}; keepScroll(); return;
