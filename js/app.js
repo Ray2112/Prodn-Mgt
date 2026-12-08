@@ -154,7 +154,7 @@
   function sessionLogout() { S.session = null; saveSession(); toast(t('hmLoggedOut')); S.view = 'home'; render(); }
   // Depois de desenhar: campos de PIN dos registos escondidos com sessão; secções sem direito ficam só leitura
   const PIN_KEEP = '#hd_pin,#setPin,#hm_pin,#psPin,#cdPin,#limPin,#limMasterPin,#millPin,#pinChief,[data-rpin],[data-mf="pin"],[data-ff="pin"]';
-  const RO_ALLOW = '[data-pact="shiftxlsx"],[data-nav],[data-ptab],[data-shsel],[data-mact="tab"],[data-fact="tab"],[data-detail],[data-reccat],[data-repday],#genXlsx,#sendXlsx,summary';
+  const RO_ALLOW = '#shDay,#shPeriod,[data-pact="shiftxlsx"],[data-nav],[data-ptab],[data-shsel],[data-mact="tab"],[data-fact="tab"],[data-detail],[data-reccat],[data-repday],#genXlsx,#sendXlsx,summary';
   function afterRender() {
     const main = $('#main'); if (!main) return;
     if (sessionOk() && SET_VIEWS.indexOf(S.view) < 0) main.querySelectorAll('input[type="password"]').forEach(i => { if (!i.matches(PIN_KEEP)) { const l = i.closest('label') || i; l.style.display = 'none'; } });
