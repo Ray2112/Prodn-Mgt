@@ -747,7 +747,14 @@ window.ProdUI = function (C) {
       <label class="fld">${esc(t('stopIntervention'))}<textarea rows="2" id="st_action"></textarea></label>
       <label class="fld">${esc(t('stopConsumables'))}<textarea rows="2" id="st_cons"></textarea></label>
       <button class="btn primary big" data-pact="savestop">${esc(t('save'))}</button></section>
-      <section class="card"><h3>${esc(t('ptab_stops'))} · ${esc(sel.day)} ${esc(t('shift_' + sel.period))} · ${sm.downtimeMin} min</h3>${sm.issues.map(issueItem).join('') || '<p class="sub">—</p>'}</section>`;
+      <section class="card"><h3>${esc(t('ptab_stops'))} · ${esc(sel.day)} ${esc(t('shift_' + sel.period))} · ${sm.downtimeMin} min</h3>${sm.issues.map(issueItem).join('') || '<p class="sub">—</p>'}</section>` + catTotalsCard(sm);
+  }
+  // wsl (Zhax, 03-12-2026): no fim do turno, duração total por categoria
+  function catTotalsCard(sm) {
+    const ks = P.STOP_CATS.filter(c => sm.byCat[c]);
+    return `<section class="card"><h3>${esc(t('stopCatTotals'))}</h3>${ks.length ? `<div class="tablewrap"><table class="tbl"><tr><th>${esc(t('stopCat'))}</th><th>${esc(t('stopCount'))}</th><th>min</th></tr>
+      ${ks.map(c => `<tr><td>${esc(t('cat_' + c))}</td><td>${sm.byCat[c].n}</td><td>${sm.byCat[c].min}</td></tr>`).join('')}
+      <tr><td><b>${esc(t('total'))}</b></td><td><b>${ks.reduce((a, c) => a + sm.byCat[c].n, 0)}</b></td><td><b>${sm.downtimeMin}</b></td></tr></table></div>` : `<p class="sub">${esc(t('noData'))}</p>`}</section>`;
   }
   function stopDur() {
     const a = new Date(($('#st_start') || {}).value).getTime(), b = new Date(($('#st_end') || {}).value).getTime(), o = $('#st_dur');
@@ -1604,6 +1611,7 @@ window.ProdUI = function (C) {
   function shiftWorkbook(ls, sm, range) {
     const XLSX = window.XLSX, wb = XLSX.utils.book_new();
     const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name.slice(0, 31));
+    add(t('x_summary'), shiftSummaryRows(ls, sm, range));   // wsl (Zhax, 03-12-2026): primeira folha — resumo de tudo o que foi medido
     add(t('x_jobs'), [[t('waShiftTitle', { d: ls.day, s: t('shift_' + ls.period) })], [],
       [t('line'), t('product'), t('status'), t('startedAt'), t('closedAt'), t('shiftLeader'), t('crew'), t('grainToMill') + ' (kg)', t('fromBins'), t('binContents'), t('temperedBin'), t('toBins'),
         t('m0'), t('impurities'), t('m1'), t('feedRate') + ' (kg/h)', t('waterRate') + ' (L/h)', t('waterTotal') + ' (L)', t('waterAdded') + ' (L)', t('jobRecipe'), t('x_offRecipe'), t('x_outputs'), t('extraction') + ' % (' + t('total') + ')', t('expectedProduct') + ' (kg, ' + t('total') + ')', t('actualGrain') + ' (kg)', t('notes')],
@@ -1648,6 +1656,46 @@ window.ProdUI = function (C) {
     add(t('ptab_bins'), [[t('bin'), t('fedBy'), t('capacityT'), t('content'), t('since')],
       ...S.cfgP.bins.map(b => { const st = P.binState(b.id, S.binEvents); return [b.id, b.lines.join('/'), isNum(b.capKg) ? b.capKg : '', st.productId ? C.prodName(st.productId) : t('binEmpty'), st.since ? C.fmtDT(st.since) : '']; })]);
     return wb;
+  }
+  // wsl (Zhax, 03-12-2026): resumo do turno — o que falta fica «sem dados», nunca estimado
+  function shiftSummaryRows(ls, sm, range) {
+    const nd = t('noData'), v = x => isNum(x) ? x : nd;
+    const li = shiftRec('login', ls.day, ls.period), lo = shiftRec('logout', ls.day, ls.period);
+    const smp = L.effective(S.samples).filter(s => s.t >= range[0] && s.t < range[1]);
+    const dec = {}; smp.forEach(s => { dec[s.decision] = (dec[s.decision] || 0) + 1; });
+    const qs = P.measureStats(smp, L.PARAMS);
+    const mq = P.effectiveLog(S.shiftLog).filter(x => x.kind === 'maizeQc' && x.prodDay === ls.day && x.period === ls.period);
+    const mqKeys = []; Object.keys(P.MZQC_STAGES).forEach(st => P.MZQC_STAGES[st].nums.forEach(k => { if (mqKeys.indexOf(k) < 0) mqKeys.push(k); }));
+    const ms = P.measureStats(mq.map(x => ({ values: x })), mqKeys);
+    const outs = (S.binEvents || []).filter(e => e.type === 'OUT' && e.t >= range[0] && e.t < range[1]);
+    const R = [[t('x_summary') + ' · ' + t('waShiftTitle', { d: ls.day, s: t('shift_' + ls.period) })], [],
+      [t('shiftLeader'), li ? li.leader || nd : nd], [t('crew'), li ? li.crew || nd : nd],
+      [t('loginTitle'), li ? C.fmtDT(li.t) : t('notDone')], [t('logoutTitle'), lo ? C.fmtDT(lo.t) : t('notDone')], [],
+      [t('ptab_jobs'), sm.jobs.length], [t('grainToMill') + ' (kg)', v(sm.jobs.reduce((a, j) => a + (isNum(j.grainKg) ? j.grainKg : 0), 0) || null)], [],
+      [t('scale'), t('srQty') + ' (kg)'], ...P.SCALES.map(k => [t('scale_' + k), v(lo && lo.shiftKg ? lo.shiftKg[k] : null)]),
+      [t('dayB1') + ' (kg)', v(lo && lo.dayB1Kg)], [t('targetT') + ' (kg)', v(lo && lo.targetKg)], [t('targetAchieved') + ' (%)', v(lo && lo.achievedPct)], [],
+      [t('stopCatTotals'), t('stopCount'), 'min'], ...P.STOP_CATS.filter(c => sm.byCat[c]).map(c => [t('cat_' + c), sm.byCat[c].n, sm.byCat[c].min]), [t('total'), sm.issues.length, sm.downtimeMin],
+      [], [t('oeeTreat'), 'min'], ...Object.keys(sm.byOee).map(k => [oeeLabel(k), sm.byOee[k]]), [],
+      [t('x_qcSamples'), smp.length], ...Object.keys(dec).map(d => [C.decLabel(d), dec[d]]),
+      [t('parameter'), 'n', t('mqAvg'), 'min', 'max'], ...Object.keys(qs).map(p => [t('p_' + p), qs[p].n, qs[p].avg, qs[p].min, qs[p].max]), [],
+      [t('mqToday'), mq.length], ...Object.keys(ms).map(k => [t('mq_' + k), ms[k].n, ms[k].avg, ms[k].min, ms[k].max]), [],
+      [t('x_dispatch') + ' (kg)', outs.length ? outs.reduce((a, e) => a + (isNum(e.kg) ? e.kg : 0), 0) : nd],
+      [t('reprocBags'), v(lo && lo.reproc ? lo.reproc.bags : null)], [t('activities'), sm.acts.length]];
+    return R;
+  }
+  // wsl (Zhax, 03-12-2026): página Início — resumo da semana (objectivo do OEE, B1 real, %, paragens). OEE % ainda não vem do pipeline.
+  function weekCard() {
+    const W = P.weekSummary(L.prodDay(now()), S.shiftLog, planTarget, codes()), nd = esc(t('noData'));
+    const kg = x => isNum(x) ? fmtKg(x) : nd, pc = x => isNum(x) ? esc(String(x).replace('.', ',')) + ' %' : nd;
+    return `<section class="card"><h3>${esc(t('wkTitle', { a: W.from, b: W.to }))}</h3>
+      <div class="kpis k4"><div><b>${pc(null)}</b><span>OEE</span></div><div><b>${pc(W.pct)}</b><span>${esc(t('targetAchieved'))}</span></div>
+        <div><b>${kg(W.b1Kg)}</b><span>B1 (kg)</span></div><div><b>${W.downtimeMin}</b><span>${esc(t('downtimeMin'))}</span></div></div>
+      <p class="sub">${esc(t('wkOeeNote'))}</p>
+      <div class="tablewrap"><table class="tbl"><tr><th>${esc(t('date'))}</th><th>${esc(t('targetT'))} (kg)</th><th>B1 (kg)</th><th>%</th></tr>
+        ${W.rows.map(r => `<tr><td>${esc(r.day)}</td><td>${kg(r.targetKg)}</td><td>${kg(r.b1Kg)}</td><td>${pc(r.pct)}</td></tr>`).join('')}
+        <tr><td><b>${esc(t('total'))}</b></td><td><b>${kg(W.targetKg)}</b></td><td><b>${kg(W.b1Kg)}</b></td><td><b>${pc(W.pct)}</b></td></tr></table></div>
+      <h4>${esc(t('stopCatTotals'))}</h4>${Object.keys(W.byCat).length ? `<div class="tablewrap"><table class="tbl">${P.STOP_CATS.filter(c => W.byCat[c]).map(c => `<tr><td>${esc(t('cat_' + c))}</td><td>${W.byCat[c]} min</td></tr>`).join('')}
+        ${Object.keys(W.byOee).map(k => `<tr><td><small>${esc(oeeLabel(k))}</small></td><td><small>${W.byOee[k]} min</small></td></tr>`).join('')}</table></div>` : `<p class="sub">${nd}</p>`}</section>`;
   }
   function shiftExcel() {
     const ls = logShift(), range = shiftRange(ls.day, ls.period);
@@ -2228,5 +2276,5 @@ window.ProdUI = function (C) {
     return null;
   }
   const newRec = tms => base(tms);
-  return { maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, stockDue, uploadIssue, newRec };
+  return { weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, stockDue, uploadIssue, newRec };
 };

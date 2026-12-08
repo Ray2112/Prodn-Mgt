@@ -7,7 +7,7 @@
   let FU = null;   // módulo de conformidade FSSC 22000 (js/fssc-ui.js, igual na Grain-Mgt)
   const $ = s => document.querySelector(s);
   const S = {
-    view: 'prod', lang: 'pt', cfg: null, crew: null, operator: '', lineState: {},
+    view: 'home', lang: 'pt', session: null, cfg: null, crew: null, operator: '', lineState: {},
     samples: [], holds: [], alerts: [], limitChanges: [], reports: [],
     form: null, limitsProduct: null, limitsDraft: null, recDay: null, recLine: '', repDay: null, repShift: '',
     detailId: null, modal: null, notified: {}, pinLock: { fails: 0, until: 0 }
@@ -68,8 +68,9 @@
   // chefes de turno da manutenção (A–D) só Manutenção; FSSC 1 e 2 só FSSC; Definições só os quatro de cima; Relatórios ninguém.
   const TOP_ROLES = ['pm', 'head', 'chief', 'sup'];
   const LEAD_ROLES = ['A', 'B', 'C', 'D'], MLEAD_ROLES = ['MA', 'MB', 'MC', 'MD'], FSSC_ROLES = ['F1', 'F2'];
-  const PIN_ROLES = TOP_ROLES.concat(LEAD_ROLES, MLEAD_ROLES, FSSC_ROLES);
-  const SCOPE_ROLES = { prod: TOP_ROLES.concat(LEAD_ROLES), sample: TOP_ROLES.concat(LEAD_ROLES), maint: TOP_ROLES.concat(MLEAD_ROLES),
+  const QC_ROLES = ['Q1', 'Q2'];   // wsl (Zhax, 03-12-2026): CQ 1 e CQ 2 — só Controlo de Qualidade (reter / libertar continua Supervisor ou acima)
+  const PIN_ROLES = TOP_ROLES.concat(LEAD_ROLES, MLEAD_ROLES, QC_ROLES, FSSC_ROLES);
+  const SCOPE_ROLES = { prod: TOP_ROLES.concat(LEAD_ROLES), sample: TOP_ROLES.concat(LEAD_ROLES, QC_ROLES), maint: TOP_ROLES.concat(MLEAD_ROLES),
     fssc: TOP_ROLES.concat(FSSC_ROLES), settings: TOP_ROLES, report: [] };
   const inScope = (roles, scope) => scope && SCOPE_ROLES[scope] ? roles.filter(k => SCOPE_ROLES[scope].indexOf(k) >= 0) : roles;
   const PIN_RE = /^[A-Za-z0-9]{4}$/;
@@ -95,9 +96,16 @@
   }
   // v2.17.0 (Zhax, 17-11-2026): sem nomes — cada registo pede só o PIN; a app grava o título da função (ex.: «Chefe de turno B»)
   const roleTitle = k => LEAD_ROLES.indexOf(k) >= 0 ? t('role_leader', { c: k }) : MLEAD_ROLES.indexOf(k) >= 0 ? t('role_mleader', { c: k.slice(1) })
-    : FSSC_ROLES.indexOf(k) >= 0 ? t('role_fssc', { c: k.slice(1) }) : t('role_' + k);
-  async function who(pin, roles, scope) {
+    : FSSC_ROLES.indexOf(k) >= 0 ? t('role_fssc', { c: k.slice(1) }) : QC_ROLES.indexOf(k) >= 0 ? t('role_qc', { c: k.slice(1) }) : t('role_' + k);
+  async function who(pin, roles, scope, fresh) {
     const now = Date.now();
+    // wsl (Zhax, 03-12-2026): com sessão iniciada em Início, o registo não pede PIN; grava o título da função da sessão
+    if (!fresh && !String(pin || '').trim() && sessionOk()) {
+      const allowed0 = inScope(roles || PIN_ROLES, scope);
+      if (allowed0.indexOf(S.session.role) < 0) return { err: t('pinNoRight', { r: S.session.title }) };
+      touchSession(); S.operator = S.session.title; await DB.setConfig('operator', S.operator);
+      return { role: S.session.role, title: S.session.title };
+    }
     if (S.pinLock.until > now) return { err: t('pinLocked', { m: Math.ceil((S.pinLock.until - now) / 60000) }) };
     if (!String(pin || '').trim()) return { err: t('pinNeed') };   // v2.27.0: sem PIN → «Introduza o PIN» (sem falar do n.º de caracteres)
     if (!PIN_RE.test(String(pin || ''))) return { err: t('pinNeed') };
@@ -114,6 +122,61 @@
     S.pinLock.fails++; if (S.pinLock.fails >= 5) S.pinLock = { fails: 0, until: now + 5 * 60000 };
     await DB.setConfig('pinLock', S.pinLock);
     return { err: PIN_ROLES.some(k => S.rolePins[k]) ? pinMsg({ left: 5 - S.pinLock.fails, locked: S.pinLock.until > now ? 5 : 0 }) : t('pinNotSet') };
+  }
+  // ----- sessão (Início): login com PIN; as secções da função ficam activas, as outras só leitura -----
+  // Termina ao fim de 30 min sem uso ou na mudança de turno. Fica só neste telemóvel (localStorage).
+  const SESSION_IDLE = 30 * 60000, SESSION_KEY = 'fmo.prodn.session';
+  const ROLE_GROUPS = { mgmt: ['pm', 'head', 'chief'], sup: ['sup'], leader: LEAD_ROLES, maint: MLEAD_ROLES, qc: QC_ROLES, fssc: FSSC_ROLES };
+  const VIEW_SCOPE = { prod: 'prod', sample: 'sample', maint: 'maint', fssc: 'fssc' };
+  const shiftKey = ms => { const sh = L.shiftOf(ms); return sh.day + '/' + sh.period; };
+  function loadSession() { try { S.session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { S.session = null; } }
+  function saveSession() { try { if (S.session) localStorage.setItem(SESSION_KEY, JSON.stringify(S.session)); else localStorage.removeItem(SESSION_KEY); } catch (e) { /* só memória */ } }
+  function sessionOk() {
+    const x = S.session, n = Date.now();
+    if (x && (n - x.last > SESSION_IDLE || x.shift !== shiftKey(n) || PIN_ROLES.indexOf(x.role) < 0 || !S.rolePins[x.role])) { S.session = null; saveSession(); }
+    return !!S.session;
+  }
+  function touchSession() { if (S.session) { S.session.last = Date.now(); saveSession(); } }
+  const noPins = () => !PIN_ROLES.some(k => S.rolePins[k]);
+  // pode alterar a secção? Sem nenhum PIN definido (telemóvel novo) tudo fica activo para se criarem os PIN
+  function canEdit(view) {
+    const sc = VIEW_SCOPE[view]; if (!sc) return true;
+    if (noPins()) return true;
+    return sessionOk() && SCOPE_ROLES[sc].indexOf(S.session.role) >= 0;
+  }
+  async function sessionLogin() {
+    const grp = ($('#hm_grp') || {}).value, pin = ($('#hm_pin') || {}).value;
+    if (!ROLE_GROUPS[grp]) return toast(t('hmPickRole'));
+    const w = await who(pin, ROLE_GROUPS[grp], null, true); if (w.err) return toast(w.err);
+    const n = Date.now(); S.session = { role: w.role, title: w.title, group: grp, at: n, last: n, shift: shiftKey(n) }; saveSession();
+    toast(t('hmWelcome', { r: w.title })); render();
+  }
+  function sessionLogout() { S.session = null; saveSession(); toast(t('hmLoggedOut')); S.view = 'home'; render(); }
+  // Depois de desenhar: campos de PIN dos registos escondidos com sessão; secções sem direito ficam só leitura
+  const PIN_KEEP = '#hd_pin,#setPin,#hm_pin,#psPin,#cdPin,#limPin,#limMasterPin,#millPin,#pinChief,[data-rpin],[data-mf="pin"],[data-ff="pin"]';
+  const RO_ALLOW = '[data-pact="shiftxlsx"],[data-nav],[data-ptab],[data-shsel],[data-mact="tab"],[data-fact="tab"],[data-detail],[data-reccat],[data-repday],#genXlsx,#sendXlsx,summary';
+  function afterRender() {
+    const main = $('#main'); if (!main) return;
+    if (sessionOk() && SET_VIEWS.indexOf(S.view) < 0) main.querySelectorAll('input[type="password"]').forEach(i => { if (!i.matches(PIN_KEEP)) { const l = i.closest('label') || i; l.style.display = 'none'; } });
+    if (!canEdit(S.view)) main.querySelectorAll('input,select,textarea,button').forEach(e => { if (!e.matches(RO_ALLOW) && !e.closest('.robar')) e.disabled = true; });
+  }
+  function roBar() {
+    if (canEdit(S.view)) return '';
+    return `<section class="card robar"><div class="banner b-warn">${esc(sessionOk() ? t('hmReadOnlyRole', { r: S.session.title }) : t('hmReadOnly'))} <button class="btn small" data-nav="home">${esc(t('nav_home'))}</button></div></section>`;
+  }
+  // ----- Início -----
+  function viewStart() {   // (o antigo viewHome, sem uso desde v2.18.0, fica como estava)
+    const ok = sessionOk(), secs = ['prod', 'sample', 'maint', 'fssc'];
+    const sess = ok ? `<p><b>${esc(S.session.title)}</b> · ${esc(t('hmSince', { h: fmtTime(S.session.at) }))}</p>
+        <p class="sub">${secs.map(v => `${esc(t('nav_' + v))}: <b>${esc(canEdit(v) ? t('hmEdit') : t('hmRead'))}</b>`).join(' · ')}</p>
+        <button class="btn" id="hmLogout">${esc(t('hmLogout'))}</button>`
+      : `<label class="fld req">${esc(t('hmRole'))}<select id="hm_grp"><option value="">—</option>${Object.keys(ROLE_GROUPS).map(g => `<option value="${g}">${esc(t('hmg_' + g))}</option>`).join('')}</select></label>
+        ${pinFld('hm_pin')}<button class="btn primary big" id="hmLogin">${esc(t('hmLogin'))}</button>
+        ${noPins() ? `<p class="sub">${esc(t('setPinFirst'))}</p>` : ''}`;
+    return `<section class="card"><h2>${esc(t('nav_home'))}</h2>
+      <label class="fld">${esc(t('language'))}<select id="langSel"><option value="pt" ${S.lang === 'pt' ? 'selected' : ''}>Português</option><option value="en" ${S.lang === 'en' ? 'selected' : ''}>English</option></select></label></section>
+      <section class="card"><h3>${esc(t('hmSession'))}</h3>${sess}<p class="sub">${esc(t('hmNote'))}</p></section>
+      ${PU.weekCard()}`;
   }
   const pinFld = (id, lab) => `<label class="fld req">${esc(lab || t('pin'))}<input type="password" maxlength="4" autocomplete="off" id="${id}"></label>`;
   function pinMsg(r) {
@@ -135,7 +198,7 @@
       await DB.setConfig('pinLock', { fails: 0, until: 0 }); S.pinLock = { fails: 0, until: 0 };
       await DB.setConfig('pinReset216', new Date().toISOString());
     }
-    S.rolePins = (await DB.getConfig('rolePins')) || {};
+    S.rolePins = (await DB.getConfig('rolePins')) || {}; loadSession();
     S.pinSet = !!(S.rolePins.sup || S.rolePins.chief);
     await reloadData();
     await PU.load();
@@ -293,14 +356,15 @@
             <b>${esc(L.crewOfTime(Date.now()))}</b>
           </label>
           <span class="pill">${esc(t('shift_' + sh.period))} ${sh.period === 'D' ? '07–19' : '19–07'}</span>
-          <span class="clock" id="clock">${fmtTime(Date.now())}</span>
+          <span class="clock" id="clock">${fmtTime(Date.now())}</span>${sessionOk() ? `<span class="pill">${esc(S.session.title)}</span>` : ''}
         </div>
       </header>
       <main id="main">${view()}</main>
       <nav class="bottom">
-        ${navBtn('prod', '▶', secN('prod'))}${navBtn('sample', '＋', secN('sample'))}${navBtn('maint', '🔧', MU.warnings().length)}${navBtn('fssc', '✔', FU.warnings().length)}${navBtn('report', '▤', secN('report'))}${navBtn('settings', '⚙', secN('settings'))}
+        ${navBtn('home', '⌂', 0)}${navBtn('prod', '▶', secN('prod'))}${navBtn('sample', '＋', secN('sample'))}${navBtn('maint', '🔧', MU.warnings().length)}${navBtn('fssc', '✔', FU.warnings().length)}${navBtn('report', '▤', secN('report'))}${navBtn('settings', '⚙', secN('settings'))}
       </nav>
       ${S.modal ? modal() : ''}`;
+    afterRender();
   }
   function navBtn(v, icon, badge) {
     return `<button class="nav ${S.view === v ? 'on' : ''}" data-nav="${v}"><span class="ic">${icon}</span><span>${esc(t('nav_' + v))}</span>${badge ? `<i class="badge">${badge}</i>` : ''}</button>`;
@@ -315,9 +379,9 @@
     return L0.length ? `<section class="card">${L0.map(i => i.key && !/^gen:/.test(i.key) ? warnCard(i) : issueRow(i)).join('')}</section>` : '';
   }
   function view() {
-    if (['home', 'holds', 'records'].indexOf(S.view) >= 0) S.view = 'prod';   // v2.18.0: sem Início
+    if (['holds', 'records'].indexOf(S.view) >= 0) S.view = 'prod';   // wsl (Zhax, 03-12-2026): Início volta (substitui v2.18.0 «sem Início»)
     if (SET_VIEWS.indexOf(S.view) < 0) S.setOpen = false;   // ao sair das Definições volta a fechar
-    return secWarnings(S.view) + (SET_VIEWS.indexOf(S.view) >= 0 && !settingsOpen() ? viewSetLock() : view0());
+    return roBar() + secWarnings(S.view) + (SET_VIEWS.indexOf(S.view) >= 0 && !settingsOpen() ? viewSetLock() : view0());
   }
   // wsl (Zhax, 03-12-2026): Definições só abrem com PIN (Supervisor, Chief Miller, Head Miller ou PM); sem nenhum PIN definido abrem livres
   const SET_VIEWS = ['settings', 'limits', 'prodset', 'codes'];
@@ -325,11 +389,12 @@
   const viewSetLock = () => `<section class="card"><h2>${esc(t('nav_settings'))}</h2>${pinFld('setPin')}
       <button class="btn primary" id="setUnlock">${esc(t('setOpen'))}</button></section>`;
   async function setUnlock() {
-    const w = await who(($('#setPin') || {}).value, TOP_ROLES, 'settings'); if (w.err) return toast(w.err);
+    const w = await who(($('#setPin') || {}).value, TOP_ROLES, 'settings', true); if (w.err) return toast(w.err);
     S.setOpen = true; render(); window.scrollTo(0, 0);
   }
   function view0() {
     switch (S.view) {
+      case 'home': return viewStart();
       case 'sample': return viewSample();
       case 'report': return viewReport();
       case 'settings': return viewSettings();
@@ -393,15 +458,23 @@
     const lid = lineId || (S.cfg.lines[0] && S.cfg.lines[0].id);
     const st = lineRun(lid);
     S.form = { lineId: lid, productId: st.productId || (products()[0] && products()[0].id), time: localInput(Date.now()),
-      operator: S.operator, values: {}, physical: {}, notes: '', correctsId: correctsId || null, reason: '', fubaType: '', binId: '' };
+      operator: S.operator, values: {}, physical: {}, notes: '', correctsId: correctsId || null, reason: '', fubaType: '', binIds: shiftBins(lid) };
     if (correctsId) {
       const o = S.samples.find(s => s.id === correctsId);
       if (o) {
-        Object.assign(S.form, { lineId: o.lineId, productId: o.productId, time: localInput(o.t) });
+        Object.assign(S.form, { lineId: o.lineId, productId: o.productId, time: localInput(o.t), binIds: sampleBins(o), fubaType: o.fubaType || '' });
         Object.keys(o.values || {}).forEach(k => { S.form.values[k] = fmtNum(o.values[k]); });
         S.form.physical = Object.assign({}, o.physical || {});
       }
     }
+  }
+  // wsl (Zhax, 03-12-2026): a amostra horária pode ir para várias bins; a lista cresce durante o turno
+  // (cada amostra nova começa com as bins da última amostra da mesma linha no turno; «+ Juntar bin» acrescenta)
+  const sampleBins = s => !s ? [] : (s.binIds && s.binIds.length ? s.binIds : s.binId ? [s.binId] : []).slice();
+  function shiftBins(lineId) {
+    const sh = L.shiftOf(Date.now());
+    const last = L.effective(S.samples).filter(s => s.lineId === lineId && s.prodDay === sh.day && s.period === sh.period).sort((a, b) => b.t - a.t)[0];
+    return sampleBins(last);
   }
   function formEval() {
     const prod = product(S.form.productId);
@@ -430,7 +503,7 @@
       const cAvg = (() => { const v = rows.map(r => r.physical && r.physical.colour).filter(isNum); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; })();
       const f2 = v => v === null ? '—' : fmtNum(Math.round(v * 100) / 100);
       return `<h4>${esc(prodName(pid))}</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('time'))}</th><th>${esc(t('bin'))}</th><th>${esc(t('fubaType'))}</th>${ps.map(p => `<th>${esc(paramLabel(p, prod))}</th>`).join('')}${hasCol ? `<th>${esc(t('ph_colour'))}</th>` : ''}<th></th></tr>
-        ${rows.map(r => `<tr><td>${esc(fmtTime(r.t))}</td><td>${esc(r.binId || '—')}</td><td>${esc(r.fubaType ? t('ty_' + r.fubaType) : '—')}</td>${ps.map(p => `<td class="${r.results && r.results[p] ? decCls(r.results[p].decision) : ''}">${r.values && isNum(r.values[p]) ? esc(fmtNum(r.values[p])) : '—'}</td>`).join('')}${hasCol ? `<td>${r.physical && isNum(r.physical.colour) ? r.physical.colour : '—'}</td>` : ''}<td><span class="chip ${decCls(r.decision)}">${esc(decLabel(r.decision))}</span></td></tr>`).join('')}
+        ${rows.map(r => `<tr><td>${esc(fmtTime(r.t))}</td><td>${esc(sampleBins(r).join(', ') || '—')}</td><td>${esc(r.fubaType ? t('ty_' + r.fubaType) : '—')}</td>${ps.map(p => `<td class="${r.results && r.results[p] ? decCls(r.results[p].decision) : ''}">${r.values && isNum(r.values[p]) ? esc(fmtNum(r.values[p])) : '—'}</td>`).join('')}${hasCol ? `<td>${r.physical && isNum(r.physical.colour) ? r.physical.colour : '—'}</td>` : ''}<td><span class="chip ${decCls(r.decision)}">${esc(decLabel(r.decision))}</span></td></tr>`).join('')}
         <tr><td colspan="3"><b>${esc(t('cumAvg'))} (${rows.length})</b></td>${ps.map(p => `<td><b>${esc(f2(avg(p)))}</b></td>`).join('')}${hasCol ? `<td><b>${esc(f2(cAvg))}</b></td>` : ''}<td></td></tr></table></div>`; }).join('')}</section>`;
   }
   function viewSample() { return PU.holdsCard() + viewSample0() + hourlyTable() + PU.maizeQcCard() + daySamples(); }   // v2.23.0
@@ -453,7 +526,8 @@
         <label class="fld">${esc(t('product'))}<select id="f_prod" ${f.correctsId ? 'disabled' : ''}>${products().map(p => `<option value="${esc(p.id)}" ${p.id === f.productId ? 'selected' : ''}>${esc(prodName(p.id))}</option>`).join('')}</select></label>
         <label class="fld">${esc(t('sampleTime'))}<input type="datetime-local" id="f_time" value="${esc(f.time)}"></label>
         <label class="fld req">${esc(t('fubaType'))}<select id="f_fcol"><option value="">—</option>${['Branco', 'Amarelo'].map(x => `<option value="${x}" ${f.fubaType === x ? 'selected' : ''}>${esc(t('ty_' + x))}</option>`).join('')}</select></label>
-        <label class="fld req">${esc(t('destBin'))}<select id="f_bin"><option value="">—</option>${PU.productBinIds().map(x => `<option value="${esc(x)}" ${f.binId === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+        <div class="fld req"><span>${esc(t('destBins'))}</span><div class="row">${(f.binIds || []).map(b => `<span class="chip">${esc(b)} <button class="btn ghost small" data-fbinrm="${esc(b)}" aria-label="x">✕</button></span>`).join(' ') || '—'}</div>
+          <select id="f_binadd"><option value="">${esc(t('addBin'))}</option>${PU.productBinIds().filter(x => (f.binIds || []).indexOf(x) < 0).map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select></div>
         ${pinFld('f_pin')}
       </div>
       <div class="sub">${esc(t('crew'))}: <b>${esc(L.crewOfTime(Date.now()))}</b></div>
@@ -512,14 +586,15 @@
     if (tms > Date.now() + 5 * 60000) return toast(t('futureTime'));
     if (tms < Date.now() - L.MAX_BACK_DAYS * 24 * 3600000) return toast(t('tooOld'));   // v2.6.0: resultados entram mais tarde, com a hora da amostragem
     if (f.correctsId && !String(f.reason).trim()) return toast(t('needReason'));
-    if (!f.fubaType || !f.binId) return toast(t('fillFields') + ': ' + [!f.fubaType ? t('fubaType') : '', !f.binId ? t('destBin') : ''].filter(Boolean).join(', '));
+    const bins = (f.binIds || []).filter(Boolean);
+    if (!f.fubaType || !bins.length) return toast(t('fillFields') + ': ' + [!f.fubaType ? t('fubaType') : '', !bins.length ? t('destBins') : ''].filter(Boolean).join(', '));
     if (ev.errors.length) return toast(ev.errors.some(e => e.code === 'empty') ? t('enterValues') : ev.errors.some(e => e.code === 'incomplete') ? t('physIncomplete') : t('fixInvalid'));
     const sample = {
       t: tms, savedAt: Date.now(), lineId: f.lineId, productId: f.productId, crew: L.crewOfTime(tms), period: L.shiftOf(tms).period,
       prodDay: L.prodDay(tms), operator: String(f.operator).trim(), values: ev.values, physical: ev.physical,
       results: ev.results, decision: ev.decision, failures: ev.failures, notes: String(f.notes || '').trim(),
       limits: JSON.parse(JSON.stringify(prod.limits)), millType: S.cfg.millType, limitsVersion: S.cfg.limitsVersion || null,
-      fubaType: f.fubaType, binId: f.binId
+      fubaType: f.fubaType, binId: bins[0], binIds: bins   // binId = a primeira (compatível com registos antigos)
     };
     if (f.correctsId) { sample.correctsId = f.correctsId; sample.correctionReason = String(f.reason).trim(); }
     if (L.isLateEntry(tms, sample.savedAt)) sample.late = true;
@@ -532,7 +607,7 @@
     } catch (e) { return toast(t('saveFailed')); }
     S.operator = sample.operator; await DB.setConfig('operator', S.operator);
     // v2.23.0: não conforme (rejeitar) → bin de destino retida automaticamente
-    if (sample.decision === 'reject' && sample.binId) { try { await PU.autoHold(sample.binId, sample); } catch (e) { console.warn('autoHold', e); } }
+    if (sample.decision === 'reject') for (const b of sampleBins(sample)) { try { await PU.autoHold(b, sample); } catch (e) { console.warn('autoHold', e); } }
     await reloadData();
     const after = S.holds.find(h => h.openedBySample === sample.id || (h.samples || []).includes(sample.id));
     S.form = null;
@@ -1137,11 +1212,14 @@
 
   // ---------- eventos ----------
   document.addEventListener('click', async e => {
+    if (sessionOk()) touchSession();   // 30 min sem uso → fim da sessão
+    const rmb = e.target.closest('[data-fbinrm]');
+    if (rmb && S.form) { S.form.binIds = (S.form.binIds || []).filter(b => b !== rmb.dataset.fbinrm); render(); return; }
     const pel = e.target.closest(PU.CLICK_SEL);
     if (pel) return PU.onClick(pel);
     const rc = e.target.closest('[data-reccat]');
     if (rc) { S.recCat = rc.dataset.reccat || ''; render(); return; }
-    const el = e.target.closest('[data-nav],[data-newsample],[data-wopen],[data-wsave],[data-phys],[data-haction],[data-detail],[data-correct],[data-repday],#saveSample,#waParse,#waImport,#closeModal,#genXlsx,#sendXlsx,#savePin,#openLimits,#saveLimits,#saveLines,#askNotif,#testAlert,#exportBk,#exportLim,#setUnlock');
+    const el = e.target.closest('[data-nav],[data-newsample],[data-wopen],[data-wsave],[data-phys],[data-haction],[data-detail],[data-correct],[data-repday],#saveSample,#waParse,#waImport,#closeModal,#genXlsx,#sendXlsx,#savePin,#openLimits,#saveLimits,#saveLines,#askNotif,#testAlert,#exportBk,#exportLim,#setUnlock,#hmLogin,#hmLogout');
     if (!el) return;
     if (el.dataset.nav) { S.view = el.dataset.nav; S.modal = null; if (S.view === 'prodset') S.prodDraft = null; if (S.view === 'sample' && !S.form) newForm(); render(); window.scrollTo(0, 0); return; }
     if (el.dataset.repday) { S.repDay = el.dataset.repday; S.view = 'report'; render(); return; }
@@ -1161,6 +1239,8 @@
       case 'sendXlsx': return sendExcel();
       case 'savePin': return savePin();
       case 'setUnlock': return setUnlock();
+      case 'hmLogin': return sessionLogin();
+      case 'hmLogout': return sessionLogout();
       case 'openLimits': if (!products().length) return toast(t('notConfigured')); S.view = 'limits'; S.limitsDraft = null; render(); return;
       case 'saveLimits': return saveLimits();
       case 'saveLines': return saveLines();
@@ -1185,7 +1265,7 @@
     if (PU.onChange(el)) return;
     if (el.id === 'waLine' || el.id === 'waDay') { const w = waState(); if (el.id === 'waLine') w.lineId = el.value; else if (el.value) w.day = el.value; if (w.rows) waAnalyse(); render(); return; }
     if (el.id === 'f_fcol') { S.form.fubaType = el.value; return; }
-    if (el.id === 'f_bin') { S.form.binId = el.value; return; }
+    if (el.id === 'f_binadd') { if (el.value && S.form.binIds.indexOf(el.value) < 0) S.form.binIds.push(el.value); render(); return; }
     if (el.id === 'f_line') { S.form.lineId = el.value; const st = lineRun(el.value); if (st.productId) S.form.productId = st.productId; render(); return; }
     if (el.id === 'f_prod') { S.form.productId = el.value; render(); return; }
     if (el.id === 'recDay') { S.recDay = el.value; render(); return; }
