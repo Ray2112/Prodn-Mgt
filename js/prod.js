@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.28.0';
+  const VERSION = '2.29.0';
   const COLOURS = ['Amarelo', 'Branco'];
   const MZ_TYPES = ['Branco', 'Amarelo', 'Mistura'];   // v2.18.0 (Zhax, 26-11-2026): tipo nas bins D/M e C/M — branco, amarelo, mistura
   const SILO_GRADES = ['G1', 'G2', 'OFF', 'PRI'];          // designações da app de Silos (REJ nunca vai a moagem)
@@ -1071,14 +1071,16 @@
     const jobs = (d.jobs || []).filter(j => j.startedAt < range[1] && (j.closedAt || now) >= range[0]).sort((a, b) => a.startedAt - b.startedAt);
     const downtime = issues.reduce((s, i) => s + (isNum(i.downtimeMin) ? i.downtimeMin : 0), 0);
     // Por categoria Tier 3 e tratamento OEE, a partir do código gravado no registo (cópia no momento)
-    const byTier3 = {}, byOee = {};
+    const byTier3 = {}, byOee = {}, byCat = {};
     issues.forEach(i => {
       if (!(isNum(i.downtimeMin) && i.downtimeMin > 0)) return;
+      const ck = STOP_CATS.indexOf(i.category) >= 0 ? i.category : 'other';   // wsl (Zhax, 03-12-2026): total por categoria no fim do turno
+      byCat[ck] = byCat[ck] || { n: 0, min: 0 }; byCat[ck].n++; byCat[ck].min += i.downtimeMin;
       const c = i.codeInfo || findCode(i.code, d.codes) || {};
       const k = c.tier3 || '', o = c.oee || '';
       byTier3[k] = (byTier3[k] || 0) + i.downtimeMin; byOee[o] = (byOee[o] || 0) + i.downtimeMin;
     });
-    return { issues, acts, jobs, downtimeMin: downtime, byTier3, byOee, openIssues: issues.filter(i => i.status !== 'closed').length };
+    return { issues, acts, jobs, downtimeMin: downtime, byTier3, byOee, byCat, openIssues: issues.filter(i => i.status !== 'closed').length };
   }
 
   // ---------- login / logout de turno e paragens (v2.7.0, Zhax 12-11-2026) ----------
@@ -1430,7 +1432,42 @@
     return out;
   }
 
-  const api = { B1_TARGET_DEFAULT, b1Target, MZQC_LIMITS_DEFAULT, MZQC_LIM_KEYS, maizeQcLimits, maizeQcDecide, PNEU_SECTIONS_DEFAULT, pneuSections, MZQC_STAGES, validateMaizeQc, maizeQcDay, validateReprocStart, DIP_CM, dipSpec, reconcile, maizeByGrade, groupReading, dayBefore, RUN_AREAS, shiftTimeMs, runState, PROC_GROUPS, PROC_TASK_CODES, PROC_MAINT_DEFAULT, expandSections, procMaintCfg, validateProcMaint, procLast, readPct, HOLD_KINDS, holdableBins, binHolds, validateHold, readBinKg, productTotals, scaleNum, fmtScale, SHIFT_JOBS, CONTINUOUS_FEED, AUTO_FEED_FROM, autoFeedFromMs, gmEvMs, parseSilosStatus, grainMgtMoves, SCALES, SCALE_SCADA, STOP_CATS, STOP_PREFIX, codeInCat, MZ_TYPES, codesForCat, validateStop, readScales, shiftScaleKg, dayPlan, achievedPct, DIP, dipKg, SOFT, soften, OUT_DESTS, validateDispatch, STOCK_KINDS, stockBins, validateBinStock, lastStock, binLevel, stockDone, SR_KINDS, SR_POINTS, effectiveReadings, validateShiftReading, shiftTotals, planQueue, planFeed, buildBinsStatus, BINS_STATUS_SCHEMA, VERSION, COLOURS, SILO_GRADES, GRAIN_SILOS, DEFAULT_DIRTY_BINS, DEFAULT_TEMPERED_BINS, MASTER_SOURCE, dirtyBinState, validateTransfer, crewLeader, leaderNames, transferredAfter, parseSiloList, nonCanonical, DOWNTIME_CODES, DOWNTIME_SOURCE, TIER3, OEE_TREAT, OEE_KEY, mergeCodes, migrateUnits, defaultCodes, findCode, validateCodes, ACT_TYPES, JOB_STATUS, DEFAULT_BINS, BIN_SOURCE,
+  // wsl (Zhax, 03-12-2026): resumo do que foi medido no turno — por parâmetro: n.º de valores, média, mínimo, máximo
+  function measureStats(samples, params) {
+    const out = {};
+    (params || []).forEach(p => {
+      const v = (samples || []).map(s => s && s.values ? s.values[p] : null).filter(isNum);
+      if (!v.length) return;
+      out[p] = { n: v.length, avg: Math.round(v.reduce((a, b) => a + b, 0) / v.length * 100) / 100, min: Math.min.apply(null, v), max: Math.max.apply(null, v) };
+    });
+    return out;
+  }
+  // wsl (Zhax, 03-12-2026): semana até hoje (segunda a domingo do dia de produção). Por dia: objectivo (plano do OEE),
+  // B1 real (soma do B1 dos logouts do dia) e % — sem objectivo ou sem B1 fica null («sem dados»); paragens por categoria e por tratamento OEE.
+  function weekDays(day) {
+    const d = new Date(day + 'T12:00:00'), dow = (d.getDay() + 6) % 7, out = [];
+    for (let i = 0; i < 7; i++) { const x = new Date(d.getTime() + (i - dow) * 86400000); out.push(x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0')); }
+    return out;
+  }
+  function weekSummary(today, log, targetOf, codes) {
+    const days = weekDays(today).filter(d => d <= today), L0 = effectiveLog(log || []);
+    const rows = days.map(day => {
+      const b1 = L0.filter(x => x.kind === 'logout' && x.prodDay === day && x.shiftKg && isNum(x.shiftKg.b1)).map(x => x.shiftKg.b1);
+      const actual = b1.length ? Math.round(b1.reduce((a, b) => a + b, 0) * 1000) / 1000 : null, target = targetOf(day);
+      return { day, targetKg: isNum(target) ? target : null, b1Kg: actual, pct: achievedPct(actual, target) };
+    });
+    const sum = k => { const v = rows.map(r => r[k]).filter(isNum); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) * 1000) / 1000 : null; };
+    // % da semana só sobre os dias com objectivo e B1 (não se inventa o que falta)
+    const both = rows.filter(r => isNum(r.targetKg) && isNum(r.b1Kg));
+    const pct = both.length ? achievedPct(both.reduce((a, r) => a + r.b1Kg, 0), both.reduce((a, r) => a + r.targetKg, 0)) : null;
+    const byCat = {}, byOee = {}; let downtimeMin = 0;
+    L0.filter(x => x.kind === 'issue' && days.indexOf(x.prodDay) >= 0 && isNum(x.downtimeMin) && x.downtimeMin > 0).forEach(i => {
+      const ck = STOP_CATS.indexOf(i.category) >= 0 ? i.category : 'other', c = i.codeInfo || findCode(i.code, codes) || {}, o = c.oee || '';
+      byCat[ck] = (byCat[ck] || 0) + i.downtimeMin; byOee[o] = (byOee[o] || 0) + i.downtimeMin; downtimeMin += i.downtimeMin;
+    });
+    return { from: days[0], to: days[days.length - 1], rows, targetKg: sum('targetKg'), b1Kg: sum('b1Kg'), pct, pctDays: both.length, downtimeMin, byCat, byOee };
+  }
+  const api = { measureStats, weekDays, weekSummary, B1_TARGET_DEFAULT, b1Target, MZQC_LIMITS_DEFAULT, MZQC_LIM_KEYS, maizeQcLimits, maizeQcDecide, PNEU_SECTIONS_DEFAULT, pneuSections, MZQC_STAGES, validateMaizeQc, maizeQcDay, validateReprocStart, DIP_CM, dipSpec, reconcile, maizeByGrade, groupReading, dayBefore, RUN_AREAS, shiftTimeMs, runState, PROC_GROUPS, PROC_TASK_CODES, PROC_MAINT_DEFAULT, expandSections, procMaintCfg, validateProcMaint, procLast, readPct, HOLD_KINDS, holdableBins, binHolds, validateHold, readBinKg, productTotals, scaleNum, fmtScale, SHIFT_JOBS, CONTINUOUS_FEED, AUTO_FEED_FROM, autoFeedFromMs, gmEvMs, parseSilosStatus, grainMgtMoves, SCALES, SCALE_SCADA, STOP_CATS, STOP_PREFIX, codeInCat, MZ_TYPES, codesForCat, validateStop, readScales, shiftScaleKg, dayPlan, achievedPct, DIP, dipKg, SOFT, soften, OUT_DESTS, validateDispatch, STOCK_KINDS, stockBins, validateBinStock, lastStock, binLevel, stockDone, SR_KINDS, SR_POINTS, effectiveReadings, validateShiftReading, shiftTotals, planQueue, planFeed, buildBinsStatus, BINS_STATUS_SCHEMA, VERSION, COLOURS, SILO_GRADES, GRAIN_SILOS, DEFAULT_DIRTY_BINS, DEFAULT_TEMPERED_BINS, MASTER_SOURCE, dirtyBinState, validateTransfer, crewLeader, leaderNames, transferredAfter, parseSiloList, nonCanonical, DOWNTIME_CODES, DOWNTIME_SOURCE, TIER3, OEE_TREAT, OEE_KEY, mergeCodes, migrateUnits, defaultCodes, findCode, validateCodes, ACT_TYPES, JOB_STATUS, DEFAULT_BINS, BIN_SOURCE,
     defaultProdConfig, addFinishedBins, num, waterFor, waterRate, defaultFeedKgh, feedKghOf, siloKg, snapshotFromSilosBackup,
     availableKg, allocate, jobOutputs, jobProducts, recipeSet, OLD_DOWNTIME_SOURCES, dampenerMax, recipeFit, binState, binCheck, validateJob, readingCalc, needsShiftReading, parseBins, binsText,
     validateProdConfig, prodConfigDiff, effectiveLog, validateIssue, validateActivity, reprocMins, reprocPct, REPROC_BAGS_PER_HOUR, shiftSummary, uid, validProdBackup };

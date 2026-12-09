@@ -1,4 +1,9 @@
-# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.28.0
+# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.29.0
+
+> **v2.29.0 — Início volta: idioma, sessão (função + PIN) e resumo da semana (objectivo, B1, % e paragens; OEE % «sem dados» até o pipeline o enviar). Com sessão iniciada os registos não pedem PIN; as secções fora da função ficam só leitura; a sessão termina ao fim de 30 min sem uso ou na mudança de turno. Novas funções CQ 1 e CQ 2 (só Controlo de Qualidade). Amostra horária para várias bins de destino (uma rejeição retém todas). Paragens: total por categoria no turno. Relatório do turno: primeira folha «Resumo». Reter / libertar bins e Definições continuam a pedir o PIN (Zhax, 03–08-12-2026).**
+>
+> *EN:* Home is back: language, session login (role + PIN) and week-to-date summary (target, B1, %, stoppages; OEE % shows "no data" until the pipeline sends it). While logged in, records ask no PIN; sections outside the role are read only; the session ends after 30 min idle or at the shift change. New roles QC 1 and QC 2 (Quality Control only). Hourly QC sample can go to several destination bins (a reject holds them all). Stoppages: total by category for the shift. Shift report: first sheet "Summary". Bin hold / release and Settings still ask for the PIN.
+>
 
 > **v2.28.0 — Definições só com PIN (Supervisor ou acima); Produtos: sem «Zero», Quantidade e Definir conteúdo passam para Definições; todos os ecrãs pedem só «PIN»; reter bin no CQ com PIN e nota opcional; libertar exige motivo escrito (Zhax, 03/04-12-2026).**
 >
