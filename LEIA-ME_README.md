@@ -1,4 +1,9 @@
-# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.30.0
+# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.31.0
+
+> **v2.31.0 — Silos de produto: o produto aparece com a cor (ex.: «Fuba 1 · Branco»); saem as colunas Tipo e Grau (o grau é o do produto); «Definir produto» também pede a cor; total por produto e cor. Paragens: novo campo obrigatório «Actividade parada» (Transferência / Limpeza / Produção), com total por actividade.**
+>
+> *EN:* Product bins: the product shows with its colour (e.g. "Fuba 1 · Branco"); Type and Grade columns removed (grade comes from the product); "Set product" also asks for the colour; totals by product and colour. Stoppages: new required "Activity stopped" field (Transfer / Cleaning / Production), with totals by activity.
+>
 
 > **v2.30.0 — Nova função Administrador (PIN próprio, faz tudo o que os quatro de cima fazem). Com PIN de Administrador definido, só ele vê e altera o quadro dos PIN em Definições e repõe qualquer PIN sem o antigo. Telemóveis já em uso ficam como estavam até se definir o PIN de Administrador (pede o PIN do Chief Miller). CQ 1–4. Início: as secções sem direito aparecem em letra clara (sem «altera / só leitura»). Turno: botões «Iniciar limpeza» / «Terminar limpeza» (o mesmo registo da área Limpeza em «Em marcha»). Enter depois do PIN entra (Início e Definições).**
 >
