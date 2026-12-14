@@ -1,4 +1,9 @@
-# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.31.0
+# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.32.0
+
+> **v2.32.0 — Turno: novo cartão «Reconciliação do turno — bins D/M e C/M» (no logout e no Excel do turno). D/M: início + recebido dos silos − Limpeza − Impurezas = esperado; C/M: início + Limpeza − B1 = esperado; comparado com a leitura das bins no fim. Totais por tipo e grau e movimento de cada bin. Usa a leitura das bins mais recente antes do login e a mais recente até ao logout.**
+>
+> *EN:* Shift: new "Shift reconciliation — D/M and C/M bins" card (at logout and in the shift Excel). D/M: start + received from silos − Cleaning − Screenings = expected; C/M: start + Cleaning − B1 = expected; checked against the bin reading at the end. Totals by type and grade and movement of each bin. Uses the latest bin reading before login and the latest up to logout.
+>
 
 > **v2.31.0 — Gravar pede sempre o PIN, mesmo com sessão em Início (a caixa do PIN do logout já não desaparece). O que se escreve fica no ecrã até «Cancelar» ou até gravar com sucesso; «Cancelar» junto de cada Gravar. Silos de produto: o produto aparece com a cor (ex.: «Fuba 1 · Branco»); saem as colunas Tipo e Grau (o grau é o do produto); «Definir produto» também pede a cor; total por produto e cor. Paragens: novo campo obrigatório «Actividade parada» (Transferência / Limpeza / Produção), com total por actividade.**
 >
