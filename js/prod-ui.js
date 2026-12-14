@@ -736,7 +736,8 @@ window.ProdUI = function (C) {
     const sm = P.shiftSummary(sel.day, sel.period, range, { log: S.shiftLog, jobs: S.jobs, now: now(), codes: codes() });
     const nowIn = C.localInput(now());
     return `<section class="card"><h3>${esc(t('stopNew'))}</h3>
-      <div class="grid2"><label class="fld req">${esc(t('stopCat'))}<select id="st_cat">${P.STOP_CATS.map(c => `<option value="${c}">${esc(t('cat_' + c))}</option>`).join('')}</select></label>
+      <div class="grid2"><label class="fld req">${esc(t('stopAct'))}<select id="st_act"><option value="">—</option>${P.STOP_ACTS.map(c => `<option value="${c}">${esc(t('sa_' + c))}</option>`).join('')}</select></label>
+      <label class="fld req">${esc(t('stopCat'))}<select id="st_cat">${P.STOP_CATS.map(c => `<option value="${c}">${esc(t('cat_' + c))}</option>`).join('')}</select></label>
       <label class="fld req">${esc(t('downtimeCode'))}<select id="st_code">${codeOpts('mechanical')}</select></label>
       <label class="fld req">${esc(t('stopStart'))}<input type="datetime-local" id="st_start" value="${esc(nowIn)}"></label>
       <label class="fld req">${esc(t('stopEnd'))}<input type="datetime-local" id="st_end" value="${esc(nowIn)}"></label>
@@ -754,7 +755,9 @@ window.ProdUI = function (C) {
     const ks = P.STOP_CATS.filter(c => sm.byCat[c]);
     return `<section class="card"><h3>${esc(t('stopCatTotals'))}</h3>${ks.length ? `<div class="tablewrap"><table class="tbl"><tr><th>${esc(t('stopCat'))}</th><th>${esc(t('stopCount'))}</th><th>min</th></tr>
       ${ks.map(c => `<tr><td>${esc(t('cat_' + c))}</td><td>${sm.byCat[c].n}</td><td>${sm.byCat[c].min}</td></tr>`).join('')}
-      <tr><td><b>${esc(t('total'))}</b></td><td><b>${ks.reduce((a, c) => a + sm.byCat[c].n, 0)}</b></td><td><b>${sm.downtimeMin}</b></td></tr></table></div>` : `<p class="sub">${esc(t('noData'))}</p>`}</section>`;
+      <tr><td><b>${esc(t('total'))}</b></td><td><b>${ks.reduce((a, c) => a + sm.byCat[c].n, 0)}</b></td><td><b>${sm.downtimeMin}</b></td></tr></table></div>` : `<p class="sub">${esc(t('noData'))}</p>`}
+      ${Object.keys(sm.byAct || {}).length ? `<h4>${esc(t('stopAct'))}</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('stopAct'))}</th><th>${esc(t('stopCount'))}</th><th>min</th></tr>
+      ${P.STOP_ACTS.filter(a => sm.byAct[a]).map(a => `<tr><td>${esc(t('sa_' + a))}</td><td>${sm.byAct[a].n}</td><td>${sm.byAct[a].min}</td></tr>`).join('')}</table></div>` : ''}</section>`;
   }
   function stopDur() {
     const a = new Date(($('#st_start') || {}).value).getTime(), b = new Date(($('#st_end') || {}).value).getTime(), o = $('#st_dur');
@@ -762,13 +765,13 @@ window.ProdUI = function (C) {
   }
   async function saveStop() {
     const f = { category: $('#st_cat').value, code: $('#st_code').value, start: new Date($('#st_start').value).getTime(), end: new Date($('#st_end').value).getTime(),
-      fault: $('#st_fault').value, action: $('#st_action').value };
+      fault: $('#st_fault').value, action: $('#st_action').value, activity: ($('#st_act') || {}).value || '' };
     const r = P.validateStop(f, codes());
     if (r.errors.length) return C.toast(t('fillFields') + ': ' + r.errors.map(x => t('sf_' + x)).join(', '));
     if (f.start > now() + 5 * 60000) return C.toast(t('futureTime'));
     const w = await whoP('st_pin'); if (!w) return; const by = w.title;
     const action = String(f.action || '').trim();
-    const rec = Object.assign(base(f.start), { kind: 'issue', t: f.start, startT: f.start, endT: f.end, category: f.category, lineId: $('#st_line').value, code: f.code,
+    const rec = Object.assign(base(f.start), { kind: 'issue', t: f.start, startT: f.start, endT: f.end, activity: f.activity, category: f.category, lineId: $('#st_line').value, code: f.code,
       codeInfo: Object.assign({ source: S.cfgP.codesSource || P.DOWNTIME_SOURCE }, P.findCode(f.code, codes())), equipment: cName(P.findCode(f.code, codes()) || {}),
       description: String(f.fault).trim(), downtimeMin: r.downtimeMin, action, consumables: (($('#st_cons') || {}).value || '').trim(),
       by, status: action ? 'closed' : 'open' });
@@ -1594,7 +1597,7 @@ window.ProdUI = function (C) {
     return `<div class="rowitem">
       <div class="row between"><span><b>${isNum(i.downtimeMin) ? esc(i.downtimeMin + ' min') : '—'}</b>${i.code ? ' · <b>' + esc(codeLabel(i.code, cd)) + '</b> <small>(' + esc(tierLabel(cd && cd.tier3)) + ')</small>' : ' · ' + esc(t('noStopCode'))}${i.lineId ? ' · ' + esc(C.lineName(i.lineId)) : ''}${i.equipment ? ' · ' + esc(i.equipment) : ''}</span>
         <span class="chip ${open ? 'd-warn' : 'd-accept'}">${esc(open ? t('is_open') : t('is_closed'))}</span></div>
-      <div>${esc(i.description)}</div>
+      <div>${i.activity ? `<span class="chip">${esc(t('sa_' + i.activity))}</span> ` : ''}${esc(i.description)}</div>
       ${i.consumables ? `<div><small><b>${esc(t('stopConsumables'))}:</b> ${esc(i.consumables)}</small></div>` : ''}
       <small>${esc(t('crew'))} ${esc(i.crew)} · ${esc(i.by)}</small>
       ${i.resolution ? `<div class="act"><small>${esc(i.closedAt ? C.fmtDT(i.closedAt) : '')} · ${esc(i.closedBy || '')}: ${esc(i.resolution)}</small></div>` : ''}
@@ -1804,14 +1807,15 @@ window.ProdUI = function (C) {
         const mine = a && a.id === b.id && acts.indexOf(a.mode) >= 0 ? a.mode : null;
         const btn = (k, cls, lab) => acts.indexOf(k) >= 0 ? `<button class="btn ${cls} small" data-binact="${k}" data-bin="${esc(b.id)}">${esc(t(lab))}</button>` : '';
         return `<div class="rowitem"><div class="row between"><span><b>${esc(b.id)}</b> <small>${esc(t('fedBy'))} ${esc(b.lines.join('/'))}${isNum(b.capKg) ? ' · ' + fmtKg(b.capKg) + ' kg' : ''}</small></span>
-          <span class="chip ${st.productId ? 'd-warn' : 'd-accept'}">${esc(st.productId ? C.prodName(st.productId) : t('binEmpty'))}</span></div>${levelBar(b.id)}
+          <span class="chip ${st.productId ? 'd-warn' : 'd-accept'}">${esc(st.productId ? prodLabel(productRow(b)) : t('binEmpty'))}</span></div>${levelBar(b.id)}
           ${st.since ? `<small>${esc(t('since'))} ${esc(C.fmtDT(st.since))}${job ? ' · ' + esc(C.lineName(job.lineId)) + (job.status === 'running' ? ' (' + esc(t('js_running')) + ')' : '') : ''}${st.last && st.last.by ? ' · ' + esc(st.last.by) : ''}</small>` : ''}
           ${mine ? `<div class="holdform">
             ${mine === 'out' ? `<div class="grid2"><label class="fld req">${esc(t('outKg'))}<input inputmode="decimal" id="ba_kg"></label>
               <label class="fld req">${esc(t('outDest'))}<select id="ba_dest">${P.OUT_DESTS.map(d => `<option value="${d}">${esc(t('dest_' + d))}</option>`).join('')}</select></label></div>
               <label class="fld">${esc(t('notes'))}<input id="ba_note"></label>` : ''}
             ${mine === 'qty' ? `<label class="fld req">${esc(t('binQtyKg'))}<input inputmode="decimal" id="ba_qkg"></label>` : ''}
-            ${mine === 'set' || (mine === 'qty' && !st.productId) ? `<label class="fld ${mine === 'set' ? 'req' : ''}">${esc(t('product'))}<select id="ba_prod"><option value="">—</option>${C.products().map(p => `<option value="${esc(p.id)}">${esc(C.prodName(p.id))}</option>`).join('')}</select></label>` : ''}
+            ${mine === 'set' || (mine === 'qty' && !st.productId) ? `<label class="fld ${mine === 'set' ? 'req' : ''}">${esc(t('product'))}<select id="ba_prod"><option value="">—</option>${C.products().map(p => `<option value="${esc(p.id)}">${esc(C.prodName(p.id))}</option>`).join('')}</select></label>
+              ${mine === 'set' ? `<label class="fld">${esc(t('colour'))}<select id="ba_col"><option value="">—</option>${PTYPES.map(c => `<option value="${c}">${esc(typeName(c))}</option>`).join('')}</select></label>` : ''}` : ''}
             ${mine === 'empty' ? `<p class="sub">${esc(t('emptyBinNote'))}</p>` : ''}${C.pinFld('ba_pin')}
             <button class="btn primary small" data-pact="${mine === 'set' ? 'setbin' : mine === 'out' ? 'outbin' : mine === 'qty' ? 'qtybin' : 'emptybin'}">${esc(t('save'))}</button> <button class="btn ghost small" data-pact="cancelba">${esc(t('cancel'))}</button></div>`
           : `<div class="row">${st.productId ? btn('out', '', 'binOutBtn') + btn('empty', 'ghost', 'binEmptyBtn') : ''}${btn('set', 'ghost', 'binSetBtn')}${btn('qty', '', 'binQtyBtn')}</div>`}</div>`;
@@ -1820,27 +1824,39 @@ window.ProdUI = function (C) {
   function productRow(b) {
     const st = P.binState(b.id, S.binEvents), lv = lastLevel(b.id) || {}, lvl = levelOf(b.id) || {};
     const g0 = /([12])$/.exec(String(st.productId || '')), H = holds()[b.id];
-    return { id: b.id, productId: st.productId, kg: isNum(lvl.kg) ? lvl.kg : lv.kg, colour: lv.colour || '', grade: lv.grade || (g0 ? g0[1] : ''), filled: st.productId ? st.since : null, hold: H || null };
+    // cor: a da leitura das bins se for depois do enchimento; senão a do «Definir produto» ou a da receita da ordem (se tiver uma só cor)
+    const job = st.jobUid ? S.jobs.find(j => j.uid === st.jobUid) : null, rc = job && job.recipe && job.recipe.colours && job.recipe.colours.length === 1 ? job.recipe.colours[0] : '';
+    const colour = (lv.colour && (!st.since || !lv.t || lv.t >= st.since) ? lv.colour : '') || (st.last && st.last.colour) || rc || lv.colour || '';
+    return { id: b.id, productId: st.productId, kg: isNum(lvl.kg) ? lvl.kg : lv.kg, colour, grade: g0 ? g0[1] : (lv.grade || ''), filled: st.productId ? st.since : null, hold: H || null };
   }
   function productsCard() {
     const rows = S.cfgP.bins.map(productRow), f = S.pqForm;
     const opt = (list, v, lab) => `<option value="">—</option>` + list.map(x => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(lab ? lab(x) : x)}</option>`).join('');
-    return `<section class="card"><h3>${esc(t('ptab_bins'))}</h3><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('quantityKg'))}</th><th>${esc(t('mzType'))}</th><th>${esc(t('mzGrade'))}</th><th>${esc(t('dateFilled'))}</th><th>${esc(t('holdCol'))}</th></tr>
+    // Zhax 14-12-2026: o produto já diz o grau (Fuba 1, Fuba 2…); mostra-se o produto com a cor (ex.: «Fuba 1 · Branco»), sem colunas Tipo e Grau
+    return `<section class="card"><h3>${esc(t('ptab_bins'))}</h3><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('product'))}</th><th>${esc(t('quantityKg'))}</th><th>${esc(t('dateFilled'))}</th><th>${esc(t('holdCol'))}</th></tr>
       ${rows.map(r => { const x = f ? (f[r.id] || {}) : null;
-        return `<tr><td><b>${esc(r.id)}</b>${r.productId ? '<br>' + esc(C.prodName(r.productId)) : x ? `<br><select data-pq="${esc(r.id)}|productId"><option value="">${esc(t('product'))}</option>${C.products().map(pp => `<option value="${esc(pp.id)}" ${x.productId === pp.id ? 'selected' : ''}>${esc(C.prodName(pp.id))}</option>`).join('')}</select>` : ''}</td>
+        return `<tr><td><b>${esc(r.id)}</b></td>
+          <td>${x ? `${r.productId ? esc(C.prodName(r.productId)) : `<select data-pq="${esc(r.id)}|productId"><option value="">${esc(t('product'))}</option>${C.products().map(pp => `<option value="${esc(pp.id)}" ${x.productId === pp.id ? 'selected' : ''}>${esc(C.prodName(pp.id))}</option>`).join('')}</select>`}
+            <select data-pq="${esc(r.id)}|colour" aria-label="${esc(t('colour'))}">${opt(PTYPES, x.colour !== undefined ? x.colour : r.colour, typeName)}</select>` : esc(prodLabel(r))}</td>
           <td>${x ? `<input inputmode="decimal" data-pq="${esc(r.id)}|kg" value="${esc(x.kg || '')}" style="max-width:100px">` : isNum(r.kg) ? fmtKg(r.kg) : '—'}</td>
-          <td>${x ? `<select data-pq="${esc(r.id)}|colour">${opt(PTYPES, x.colour !== undefined ? x.colour : r.colour, typeName)}</select>` : esc(typeName(r.colour))}</td>
-          <td>${x ? `<select data-pq="${esc(r.id)}|grade">${opt(PGRADES, x.grade !== undefined ? x.grade : r.grade)}</select>` : dash(r.grade)}</td>
           <td>${r.filled ? esc(C.fmtDT(r.filled).slice(0, 10)) : '—'}</td><td>${r.hold ? `<span class="chip d-reject">${esc(t('onHold'))}</span>` : '—'}</td></tr>`; }).join('')}</table></div>
       ${f ? `${C.pinFld('pq_pin')}<button class="btn primary big" data-pact="pqsave">${esc(t('save'))}</button><button class="btn ghost" data-pact="pqcancel">${esc(t('cancel'))}</button>`
         : `<button class="btn primary" data-pact="pqnew">${esc(t('pqNew'))}</button>`}
-      <h4>${esc(t('gradeTotals'))}</h4>${gradeTotals(rows)}</section>`;
+      <h4>${esc(t('prodTotals'))}</h4>${prodColourTotals(rows)}</section>`;
+  }
+  const prodLabel = r => r.productId ? C.prodName(r.productId) + (r.colour ? ' · ' + typeName(r.colour) : '') : '—';
+  function prodColourTotals(rows) {
+    const T = {}; rows.forEach(r => { if (!isNum(r.kg) || !r.productId) return; const k = prodLabel(r); T[k] = (T[k] || 0) + r.kg; });
+    const ks = Object.keys(T).sort();
+    return ks.length ? `<div class="tablewrap"><table class="tbl"><tr><th>${esc(t('product'))}</th><th>kg</th></tr>${ks.map(g => `<tr><td>${esc(g)}</td><td>${fmtKg(T[g])}</td></tr>`).join('')}
+      <tr><td><b>${esc(t('total'))}</b></td><td><b>${fmtKg(ks.reduce((a, g) => a + T[g], 0))}</b></td></tr></table></div>` : `<p class="sub">${esc(t('noData'))}</p>`;
   }
   async function saveProducts() {
     const f = S.pqForm, w = await whoP('pq_pin'); if (!w) return;
     const levels = {};
     S.cfgP.bins.forEach(b => { const x = f[b.id] || {}; if (String(x.kg || '').trim() !== '') { const r = productRow(b);
-      levels[b.id] = { kg: x.kg, productId: r.productId || x.productId || '', colour: x.colour !== undefined ? x.colour : r.colour, grade: x.grade !== undefined ? x.grade : r.grade }; } });
+      const pid = r.productId || x.productId || '', g = /([12])$/.exec(pid);
+      levels[b.id] = { kg: x.kg, productId: pid, colour: x.colour !== undefined ? x.colour : r.colour, grade: g ? g[1] : r.grade }; } });   // grau = o do produto
     if (!Object.keys(levels).length) return C.toast(t('pqNone'));
     S.pqForm = null;
     return stockSave({ levels, by: w.title, scope: 'products' });
@@ -1935,7 +1951,8 @@ window.ProdUI = function (C) {
       if (!productId) return C.toast(t('selectProductFirst'));
     }
     const tms = now();
-    try { await DB.add('binEvents', Object.assign(base(tms), { binId: id, type: mode === 'set' ? 'SET' : 'EMPTY', productId, t: tms, seq: 0, by, previous: st.productId })); }
+    const colour = mode === 'set' ? (($('#ba_col') || {}).value || '') : '';   // Zhax 14-12-2026: produto com cor
+    try { await DB.add('binEvents', Object.assign(base(tms), { binId: id, type: mode === 'set' ? 'SET' : 'EMPTY', productId, colour, t: tms, seq: 0, by, previous: st.productId })); }
     catch (e) { return C.toast(t('saveFailed')); }
     S.binAct = null; await reload(); C.toast(t('saved')); keepScroll();
   }

@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.30.0';
+  const VERSION = '2.31.0';
   const COLOURS = ['Amarelo', 'Branco'];
   const MZ_TYPES = ['Branco', 'Amarelo', 'Mistura'];   // v2.18.0 (Zhax, 26-11-2026): tipo nas bins D/M e C/M — branco, amarelo, mistura
   const SILO_GRADES = ['G1', 'G2', 'OFF', 'PRI'];          // designações da app de Silos (REJ nunca vai a moagem)
@@ -1071,16 +1071,17 @@
     const jobs = (d.jobs || []).filter(j => j.startedAt < range[1] && (j.closedAt || now) >= range[0]).sort((a, b) => a.startedAt - b.startedAt);
     const downtime = issues.reduce((s, i) => s + (isNum(i.downtimeMin) ? i.downtimeMin : 0), 0);
     // Por categoria Tier 3 e tratamento OEE, a partir do código gravado no registo (cópia no momento)
-    const byTier3 = {}, byOee = {}, byCat = {};
+    const byTier3 = {}, byOee = {}, byCat = {}, byAct = {};
     issues.forEach(i => {
       if (!(isNum(i.downtimeMin) && i.downtimeMin > 0)) return;
+      if (STOP_ACTS.indexOf(i.activity) >= 0) { byAct[i.activity] = byAct[i.activity] || { n: 0, min: 0 }; byAct[i.activity].n++; byAct[i.activity].min += i.downtimeMin; }
       const ck = STOP_CATS.indexOf(i.category) >= 0 ? i.category : 'other';   // wsl (Zhax, 03-12-2026): total por categoria no fim do turno
       byCat[ck] = byCat[ck] || { n: 0, min: 0 }; byCat[ck].n++; byCat[ck].min += i.downtimeMin;
       const c = i.codeInfo || findCode(i.code, d.codes) || {};
       const k = c.tier3 || '', o = c.oee || '';
       byTier3[k] = (byTier3[k] || 0) + i.downtimeMin; byOee[o] = (byOee[o] || 0) + i.downtimeMin;
     });
-    return { issues, acts, jobs, downtimeMin: downtime, byTier3, byOee, byCat, openIssues: issues.filter(i => i.status !== 'closed').length };
+    return { issues, acts, jobs, downtimeMin: downtime, byTier3, byOee, byCat, byAct, openIssues: issues.filter(i => i.status !== 'closed').length };
   }
 
   // ---------- login / logout de turno e paragens (v2.7.0, Zhax 12-11-2026) ----------
@@ -1091,6 +1092,7 @@
   // v2.18.0 (Zhax, 26-11-2026): tipo da paragem pelo prefixo do código v3 — Pxx Processo, Oxx Planeada, Axx Mecânica/Eléctrica.
   // «Outra» (Assumido): só os códigos «outro» P50, A50, O50. O nível OEE (tier3) de cada código não muda.
   const STOP_CATS = ['mechanical', 'electrical', 'process', 'planned', 'other'];
+  const STOP_ACTS = ['transfer', 'cleaning', 'production'];   // Zhax 14-12-2026: actividade parada (além da categoria e do código)
   const STOP_PREFIX = { mechanical: 'A', electrical: 'A', process: 'P', planned: 'O' };
   const codeInCat = (c, cat) => cat === 'other' ? /^[APO]50$/.test(c.code) : !!STOP_PREFIX[cat] && String(c.code).charAt(0) === STOP_PREFIX[cat];
   const codesForCat = (cat, list) => (list || DOWNTIME_CODES).filter(c => c.active !== false && codeInCat(c, cat));
@@ -1105,6 +1107,7 @@
     if (!isFinite(b) || !f.end) e.push('end');
     else if (isFinite(a) && (b < a || b - a > 24 * 3600000)) e.push('end');
     if (!String(f.fault || '').trim()) e.push('fault');
+    if (f.activity !== undefined && STOP_ACTS.indexOf(f.activity) < 0) e.push('activity');
     return { errors: e, downtimeMin: e.indexOf('start') < 0 && e.indexOf('end') < 0 ? Math.round((b - a) / 60000) : null };
   }
   // Leituras das balanças (texto → kg); em branco fica null (nunca 0); inválido → erro
@@ -1467,7 +1470,7 @@
     });
     return { from: days[0], to: days[days.length - 1], rows, targetKg: sum('targetKg'), b1Kg: sum('b1Kg'), pct, pctDays: both.length, downtimeMin, byCat, byOee };
   }
-  const api = { measureStats, weekDays, weekSummary, B1_TARGET_DEFAULT, b1Target, MZQC_LIMITS_DEFAULT, MZQC_LIM_KEYS, maizeQcLimits, maizeQcDecide, PNEU_SECTIONS_DEFAULT, pneuSections, MZQC_STAGES, validateMaizeQc, maizeQcDay, validateReprocStart, DIP_CM, dipSpec, reconcile, maizeByGrade, groupReading, dayBefore, RUN_AREAS, shiftTimeMs, runState, PROC_GROUPS, PROC_TASK_CODES, PROC_MAINT_DEFAULT, expandSections, procMaintCfg, validateProcMaint, procLast, readPct, HOLD_KINDS, holdableBins, binHolds, validateHold, readBinKg, productTotals, scaleNum, fmtScale, SHIFT_JOBS, CONTINUOUS_FEED, AUTO_FEED_FROM, autoFeedFromMs, gmEvMs, parseSilosStatus, grainMgtMoves, SCALES, SCALE_SCADA, STOP_CATS, STOP_PREFIX, codeInCat, MZ_TYPES, codesForCat, validateStop, readScales, shiftScaleKg, dayPlan, achievedPct, DIP, dipKg, SOFT, soften, OUT_DESTS, validateDispatch, STOCK_KINDS, stockBins, validateBinStock, lastStock, binLevel, stockDone, SR_KINDS, SR_POINTS, effectiveReadings, validateShiftReading, shiftTotals, planQueue, planFeed, buildBinsStatus, BINS_STATUS_SCHEMA, VERSION, COLOURS, SILO_GRADES, GRAIN_SILOS, DEFAULT_DIRTY_BINS, DEFAULT_TEMPERED_BINS, MASTER_SOURCE, dirtyBinState, validateTransfer, crewLeader, leaderNames, transferredAfter, parseSiloList, nonCanonical, DOWNTIME_CODES, DOWNTIME_SOURCE, TIER3, OEE_TREAT, OEE_KEY, mergeCodes, migrateUnits, defaultCodes, findCode, validateCodes, ACT_TYPES, JOB_STATUS, DEFAULT_BINS, BIN_SOURCE,
+  const api = { measureStats, weekDays, weekSummary, B1_TARGET_DEFAULT, b1Target, MZQC_LIMITS_DEFAULT, MZQC_LIM_KEYS, maizeQcLimits, maizeQcDecide, PNEU_SECTIONS_DEFAULT, pneuSections, MZQC_STAGES, validateMaizeQc, maizeQcDay, validateReprocStart, DIP_CM, dipSpec, reconcile, maizeByGrade, groupReading, dayBefore, RUN_AREAS, shiftTimeMs, runState, PROC_GROUPS, PROC_TASK_CODES, PROC_MAINT_DEFAULT, expandSections, procMaintCfg, validateProcMaint, procLast, readPct, HOLD_KINDS, holdableBins, binHolds, validateHold, readBinKg, productTotals, scaleNum, fmtScale, SHIFT_JOBS, CONTINUOUS_FEED, AUTO_FEED_FROM, autoFeedFromMs, gmEvMs, parseSilosStatus, grainMgtMoves, SCALES, SCALE_SCADA, STOP_CATS, STOP_ACTS, STOP_PREFIX, codeInCat, MZ_TYPES, codesForCat, validateStop, readScales, shiftScaleKg, dayPlan, achievedPct, DIP, dipKg, SOFT, soften, OUT_DESTS, validateDispatch, STOCK_KINDS, stockBins, validateBinStock, lastStock, binLevel, stockDone, SR_KINDS, SR_POINTS, effectiveReadings, validateShiftReading, shiftTotals, planQueue, planFeed, buildBinsStatus, BINS_STATUS_SCHEMA, VERSION, COLOURS, SILO_GRADES, GRAIN_SILOS, DEFAULT_DIRTY_BINS, DEFAULT_TEMPERED_BINS, MASTER_SOURCE, dirtyBinState, validateTransfer, crewLeader, leaderNames, transferredAfter, parseSiloList, nonCanonical, DOWNTIME_CODES, DOWNTIME_SOURCE, TIER3, OEE_TREAT, OEE_KEY, mergeCodes, migrateUnits, defaultCodes, findCode, validateCodes, ACT_TYPES, JOB_STATUS, DEFAULT_BINS, BIN_SOURCE,
     defaultProdConfig, addFinishedBins, num, waterFor, waterRate, defaultFeedKgh, feedKghOf, siloKg, snapshotFromSilosBackup,
     availableKg, allocate, jobOutputs, jobProducts, recipeSet, OLD_DOWNTIME_SOURCES, dampenerMax, recipeFit, binState, binCheck, validateJob, readingCalc, needsShiftReading, parseBins, binsText,
     validateProdConfig, prodConfigDiff, effectiveLog, validateIssue, validateActivity, reprocMins, reprocPct, REPROC_BAGS_PER_HOUR, shiftSummary, uid, validProdBackup };

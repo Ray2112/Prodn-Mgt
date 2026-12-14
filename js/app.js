@@ -99,10 +99,12 @@
   // v2.17.0 (Zhax, 17-11-2026): sem nomes — cada registo pede só o PIN; a app grava o título da função (ex.: «Chefe de turno B»)
   const roleTitle = k => LEAD_ROLES.indexOf(k) >= 0 ? t('role_leader', { c: k }) : MLEAD_ROLES.indexOf(k) >= 0 ? t('role_mleader', { c: k.slice(1) })
     : FSSC_ROLES.indexOf(k) >= 0 ? t('role_fssc', { c: k.slice(1) }) : QC_ROLES.indexOf(k) >= 0 ? t('role_qc', { c: k.slice(1) }) : t('role_' + k);
+  // Zhax 14-12-2026: «Gravar» pede sempre o PIN, mesmo com sessão em Início (a sessão só decide que secções se alteram)
+  const PIN_EVERY_SAVE = true;
   async function who(pin, roles, scope, fresh) {
     const now = Date.now();
     // wsl (Zhax, 03-12-2026): com sessão iniciada em Início, o registo não pede PIN; grava o título da função da sessão
-    if (!fresh && !String(pin || '').trim() && sessionOk()) {
+    if (!PIN_EVERY_SAVE && !fresh && !String(pin || '').trim() && sessionOk()) {
       const allowed0 = inScope(roles || PIN_ROLES, scope);
       if (allowed0.indexOf(S.session.role) < 0) return { err: t('pinNoRight', { r: S.session.title }) };
       touchSession(); S.operator = S.session.title; await DB.setConfig('operator', S.operator);
@@ -165,8 +167,9 @@
   const RO_ALLOW = '#shDay,#shPeriod,[data-pact="shiftxlsx"],[data-nav],[data-ptab],[data-shsel],[data-mact="tab"],[data-fact="tab"],[data-detail],[data-reccat],[data-repday],#genXlsx,#sendXlsx,summary';
   function afterRender() {
     const main = $('#main'); if (!main) return;
-    if (sessionOk() && SET_VIEWS.indexOf(S.view) < 0) main.querySelectorAll('input[type="password"]').forEach(i => { if (!i.matches(PIN_KEEP)) { const l = i.closest('label') || i; l.style.display = 'none'; } });
+    if (!PIN_EVERY_SAVE && sessionOk() && SET_VIEWS.indexOf(S.view) < 0) main.querySelectorAll('input[type="password"]').forEach(i => { if (!i.matches(PIN_KEEP)) { const l = i.closest('label') || i; l.style.display = 'none'; } });
     if (!canEdit(S.view)) main.querySelectorAll('input,select,textarea,button').forEach(e => { if (!e.matches(RO_ALLOW) && !e.closest('.robar')) e.disabled = true; });
+    if (window.Drafts) window.Drafts.afterRender();
   }
   function roBar() {
     if (canEdit(S.view)) return '';
@@ -1380,6 +1383,9 @@
       load: () => DB.all('fssc'), add: rec => DB.add('fssc', Object.assign({ uid: mUid(), deviceId: S.deviceId || null }, rec)),
       operator: () => S.operator, pin: pin => checkPin(pin, null, 'fssc').then(r => ({ ok: !!r.ok, msg: r.ok ? '' : pinMsg(r) })),
       complaints: true, products: () => products().map(p => prodName(p.id)), who: whoIn('fssc'), roleTitles: () => PIN_ROLES.map(roleTitle) });
+    // Zhax 14-12-2026: o que se escreve fica até «Cancelar» ou gravar com sucesso (js/drafts.js)
+    if (window.Drafts) { window.Drafts.init({ roots: ['#main'], view: () => S.view, render, cancelText: () => t('cancel'), skip: RO_ALLOW });
+      DB.onWrite(stores => { if ([].concat(stores).some(x => x !== 'config')) window.Drafts.written(); }); }
     S.rollHours = readRollHours(); S.plan = readPlan();
     await load(); render();
     refreshRollHours().then(ok => { if (ok) render(); });
