@@ -95,3 +95,4 @@ table.blend input{width:100%;min-width:0;font-size:16px;padding:7px 6px;border:1
 
 /* 2.13.1 / 0.17.1 (Zhax, 15-11-2026): logótipo Carrinho no cabeçalho, num painel branco (o ficheiro tem fundo branco) */
 .logo{height:30px;width:auto;background:#fff;border-radius:6px;padding:3px 6px;display:block;flex:none}
+.ro-light{color:#9EA2A6;font-weight:400}

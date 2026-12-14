@@ -800,7 +800,7 @@ window.ProdUI = function (C) {
   // Bin | Espaço vazio (m) | Quantidade | Tipo | Grau | Data de enchimento | Retenção. D/M: tipo e grau só com PIN de Supervisor ou acima;
   // chefes de turno só o espaço vazio; data de enchimento = última descarga recebida (Silo Cereais). C/M: tipo, grau e data vêm
   // da última ordem que usa a C/M (D/M da limpeza → C/M); o espaço vazio é mergulhado pelo chefe de turno.
-  const TOP = ['pm', 'head', 'chief', 'sup'];
+  const TOP = ['admin', 'pm', 'head', 'chief', 'sup'];
   const typeName = v => v ? t('ty_' + v) : '—';
   function lastLevel(id) {
     const s = (S.stocks || []).filter(x => x.levels && x.levels[id]).sort((a, b) => b.t - a.t)[0];
@@ -940,7 +940,7 @@ window.ProdUI = function (C) {
     S.trForm = null; await reload(); C.toast(t('trSaved', { kg: fmtKg(m.kg), b: m.binId })); keepScroll();
   }
   async function emptyDirty() {
-    const id = S.emptyBin, w = await whoP('eb_pin', ['sup', 'chief', 'head', 'pm']); if (!w) return; const by = w.title;
+    const id = S.emptyBin, w = await whoP('eb_pin', ['sup', 'chief', 'head', 'pm', 'admin']); if (!w) return; const by = w.title;
     const st = dirtyState(id);
     if (st.runningJobs.length) return C.toast(t('binInUse'));
     const r = await C.checkPin($('#eb_pin').value);
@@ -1030,14 +1030,39 @@ window.ProdUI = function (C) {
     catch (x) { return C.toast(t('saveFailed')); }
     S.rpForm = null; await reload(); C.toast(t('rpStarted')); keepScroll();
   }
+  // ---------- Zhax 14-12-2026: Iniciar / Terminar limpeza no turno (o mesmo registo «em marcha» da área Limpeza) ----------
+  function cleanForm() {
+    const f = S.clForm, on = f.mode === 'stop';
+    return `<section class="card"><h3>${esc(t(on ? 'clStopTitle' : 'clStartTitle'))}</h3>
+      <label class="fld req">${esc(t(on ? 'clStopTime' : 'runStart'))}<input type="time" id="cl_time" value="${esc(f.time || hmNow())}"></label>
+      <label class="fld">${esc(t('comments'))}<input id="cl_c" value="${esc(f.comment || '')}"></label>
+      ${C.pinFld('cl_pin')}<button class="btn primary big" data-pact="clsave">${esc(t(on ? 'clStopBtn' : 'clStartBtn'))}</button> <button class="btn ghost" data-pact="clcancel">${esc(t('cancel'))}</button></section>`;
+  }
+  async function saveClean() {
+    const sel = shiftSel(), li = shiftRec('login', sel.day, sel.period);
+    if (!li) return C.toast(t('rpNeedLogin'));
+    const want = S.clForm.mode !== 'stop', cur = P.runState(S.shiftLog, sel.day, sel.period, now() + 24 * 3600000).areas.cleaning;
+    if (cur.on === want) return C.toast(t(want ? 'clAlready' : 'clNotOn'));
+    const f = { mode: S.clForm.mode, time: ($('#cl_time') || {}).value || '', comment: (($('#cl_c') || {}).value || '').trim() };
+    S.clForm = f;
+    const at = P.shiftTimeMs(shiftRange(sel.day, sel.period)[0], sel.period, f.time); if (at === null) return C.toast(t('runTimeNeed', { a: t('ra_cleaning') }));
+    const w = await whoP('cl_pin'); if (!w) return;
+    const tms = now();
+    try { await DB.add('shiftLog', Object.assign(base(tms), { kind: 'runState', t: tms, prodDay: sel.day, period: sel.period, shift: sel.day + '/' + sel.period, crew: li.crew, by: w.title,
+      area: 'cleaning', on: want, at, time: f.time, comment: f.comment })); }
+    catch (x) { return C.toast(t('saveFailed')); }
+    S.clForm = null; await reload(); C.toast(t(want ? 'clStarted' : 'clStopped')); keepScroll();
+  }
   function viewJobs() {
     const running = (S.jobs || []).filter(j => j.status === 'running').sort((a, b) => a.lineId < b.lineId ? -1 : 1);
     const closed = (S.jobs || []).filter(j => j.status !== 'running').sort((a, b) => b.closedAt - a.closedAt).slice(0, 1);   // v2.27.0 (Zhax, 27-11-2026): só a última fechada; as restantes nos Relatórios
-    const sel = shiftSel(), rp = P.runState(S.shiftLog, sel.day, sel.period, now() + 24 * 3600000).areas.reproc;
+    const sel = shiftSel(), rs0 = P.runState(S.shiftLog, sel.day, sel.period, now() + 24 * 3600000), rp = rs0.areas.reproc, cl = rs0.areas.cleaning;
+    const clLine = cl.on ? `<div class="hold job"><b>${esc(t('clOn', { h: C.fmtTime(cl.at) }))}</b>${cl.comment ? `<div><small>${esc(cl.comment)}</small></div>` : ''}</div>` : '';
     const rpLine = rp.on ? `<div class="hold job"><b>${esc(t('rpOn', { h: C.fmtTime(rp.at) }))}</b>${rp.reprocStart ? `<div><small>${esc(t('rpBags'))}: ${esc(String(rp.bagsAvail))} · ${esc(t('rpSection'))}: ${esc(rp.pneuSection || '—')}</small></div>` : ''}</div>` : '';
-    return (S.jobForm ? jobFormView() : S.rpForm ? reprocForm() : `<section class="card"><button class="btn primary big" data-pact="newjob">＋ ${esc(t('newJob'))}</button>
-        ${rp.on ? '' : `<button class="btn big" data-pact="rpnew">＋ ${esc(t('rpStartBtn'))}</button>`}</section>`) +
-      `<section class="card"><h3>${esc(t('jobsRunning'))}</h3>${rpLine}${running.length ? running.map(jobCard).join('') : rpLine ? '' : `<p class="sub">${esc(t('noJobs'))}</p>`}</section>
+    return (S.jobForm ? jobFormView() : S.rpForm ? reprocForm() : S.clForm ? cleanForm() : `<section class="card"><button class="btn primary big" data-pact="newjob">＋ ${esc(t('newJob'))}</button>
+        ${rp.on ? '' : `<button class="btn big" data-pact="rpnew">＋ ${esc(t('rpStartBtn'))}</button>`}
+        <button class="btn big" data-pact="${cl.on ? 'clstop' : 'clnew'}">${cl.on ? '■ ' + esc(t('clStopBtn')) : '＋ ' + esc(t('clStartBtn'))}</button></section>`) +
+      `<section class="card"><h3>${esc(t('jobsRunning'))}</h3>${rpLine}${clLine}${running.length ? running.map(jobCard).join('') : rpLine || clLine ? '' : `<p class="sub">${esc(t('noJobs'))}</p>`}</section>
       <section class="card"><h3>${esc(t('jobsClosed'))}</h3>${closed.length ? closed.map(jobCard).join('') : '<p class="sub">—</p>'}</section>`;
   }
   function allocText(alloc) { return (alloc || []).map(a => esc(a.bin || a.silo) + ' ' + fmtKg(a.kg) + ' kg' + (isNum(a.pct) ? ' (' + esc(C.fmtNum(a.pct)) + ' %)' : '')).join(isNum((alloc || [])[0] && alloc[0].pct) ? ' + ' : ' → '); }
@@ -1746,7 +1771,7 @@ window.ProdUI = function (C) {
     const f = S.holdForm, note = String(($('#hd_note') || {}).value || '').trim();
     if (f.release && !note) return C.toast(t('holdReleaseNeed'));   // v2.28.0: motivo obrigatório na libertação (antes de pedir o PIN)
     const reason = f.release ? note : (note || String(f.reason || '').trim() || t('holdAuto'));   // retenção: nota opcional
-    const wh = await C.who(($('#hd_pin') || {}).value, ['sup', 'chief', 'head', 'pm']); if (wh.err) return C.toast(wh.err); const by = wh.title;
+    const wh = await C.who(($('#hd_pin') || {}).value, ['sup', 'chief', 'head', 'pm', 'admin']); if (wh.err) return C.toast(wh.err); const by = wh.title;
     const E = P.validateHold({ binId: f.binId, reason, by }, S.cfgP, holds(), f.release);
     if (E.length) return C.toast(E.map(x => t(x)).join(' · '));
     const r = await C.checkPin(($('#hd_pin') || {}).value);
@@ -1898,7 +1923,7 @@ window.ProdUI = function (C) {
     S.binAct = null; await reload(); C.toast(t('outSaved', { kg: fmtKg(v.kg), b: id })); keepScroll();
   }
   async function binAction(mode) {
-    const id = S.binAct.id, w = await whoP('ba_pin', mode === 'set' ? ['sup', 'chief', 'head', 'pm'] : null); if (!w) return; const by = w.title;
+    const id = S.binAct.id, w = await whoP('ba_pin', mode === 'set' ? ['sup', 'chief', 'head', 'pm', 'admin'] : null); if (!w) return; const by = w.title;
     const st = P.binState(id, S.binEvents);
     if (mode === 'empty') {
       const job = st.jobUid ? S.jobs.find(j => j.uid === st.jobUid) : null;
@@ -1975,7 +2000,7 @@ window.ProdUI = function (C) {
   async function saveProdSet() {
     const reason = $('#psReason').value.trim();
     if (!reason) return C.toast(t('needByReason'));
-    const wp = await whoP('psPin', ['sup', 'chief', 'head', 'pm']); if (!wp) return; const by = wp.title;
+    const wp = await whoP('psPin', ['sup', 'chief', 'head', 'pm', 'admin']); if (!wp) return; const by = wp.title;
     const n = JSON.parse(JSON.stringify(S.cfgP));
     const bad = [];
     document.querySelectorAll('[data-ps]').forEach(el => {
@@ -2062,7 +2087,7 @@ window.ProdUI = function (C) {
   async function saveCodes() {
     const reason = $('#cdReason').value.trim();
     if (!reason) return C.toast(t('needByReason'));
-    const wp = await whoP('cdPin', ['sup', 'chief', 'head', 'pm']); if (!wp) return; const by = wp.title;
+    const wp = await whoP('cdPin', ['sup', 'chief', 'head', 'pm', 'admin']); if (!wp) return; const by = wp.title;
     const list = JSON.parse(JSON.stringify(codes()));
     document.querySelectorAll('[data-cd]').forEach(el => {
       const [i, f] = el.dataset.cd.split('|'); const c = list[Number(i)]; if (!c) return;
@@ -2131,6 +2156,10 @@ window.ProdUI = function (C) {
       case 'rpnew': S.rpForm = {}; keepScroll(); return;
       case 'rpcancel': S.rpForm = null; keepScroll(); return;
       case 'rpsave': return saveReproc();
+      case 'clnew': S.clForm = { mode: 'start' }; keepScroll(); return;
+      case 'clstop': S.clForm = { mode: 'stop' }; keepScroll(); return;
+      case 'clcancel': S.clForm = null; keepScroll(); return;
+      case 'clsave': return saveClean();
       case 'mqstage': S.mqStage = el.dataset.v; S.mqForm = {}; keepScroll(); return;
       case 'mqsave': return saveMaizeQc();
       case 'addoutput': S.jobForm.outputs.push(newOutput()); keepScroll(); return;
