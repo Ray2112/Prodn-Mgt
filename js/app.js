@@ -66,9 +66,11 @@
   // v2.18.0 (Zhax, 26-11-2026): cada separador só se altera com um PIN de quem tem direito; sem PIN é só leitura.
   // PM, Head Miller, Chief Miller e Supervisor alteram tudo; chefes de turno da produção (A–D) só Produção e CQ;
   // chefes de turno da manutenção (A–D) só Manutenção; FSSC 1 e 2 só FSSC; Definições só os quatro de cima; Relatórios ninguém.
-  const TOP_ROLES = ['pm', 'head', 'chief', 'sup'];
+  // Zhax 14-12-2026: Administrador — tudo o que os quatro de cima fazem e, sozinho, o quadro dos PIN (definir / repor qualquer PIN)
+  const ADMIN_ROLES = ['admin'];
+  const TOP_ROLES = ADMIN_ROLES.concat(['pm', 'head', 'chief', 'sup']);
   const LEAD_ROLES = ['A', 'B', 'C', 'D'], MLEAD_ROLES = ['MA', 'MB', 'MC', 'MD'], FSSC_ROLES = ['F1', 'F2'];
-  const QC_ROLES = ['Q1', 'Q2'];   // wsl (Zhax, 03-12-2026): CQ 1 e CQ 2 — só Controlo de Qualidade (reter / libertar continua Supervisor ou acima)
+  const QC_ROLES = ['Q1', 'Q2', 'Q3', 'Q4'];   // Zhax 14-12-2026: o CQ tem 4 pessoas (CQ 1–4)   // wsl (Zhax, 03-12-2026): CQ 1 e CQ 2 — só Controlo de Qualidade (reter / libertar continua Supervisor ou acima)
   const PIN_ROLES = TOP_ROLES.concat(LEAD_ROLES, MLEAD_ROLES, QC_ROLES, FSSC_ROLES);
   const SCOPE_ROLES = { prod: TOP_ROLES.concat(LEAD_ROLES), sample: TOP_ROLES.concat(LEAD_ROLES, QC_ROLES), maint: TOP_ROLES.concat(MLEAD_ROLES),
     fssc: TOP_ROLES.concat(FSSC_ROLES), settings: TOP_ROLES, report: [] };
@@ -126,7 +128,7 @@
   // ----- sessão (Início): login com PIN; as secções da função ficam activas, as outras só leitura -----
   // Termina ao fim de 30 min sem uso ou na mudança de turno. Fica só neste telemóvel (localStorage).
   const SESSION_IDLE = 30 * 60000, SESSION_KEY = 'fmo.prodn.session';
-  const ROLE_GROUPS = { mgmt: ['pm', 'head', 'chief'], sup: ['sup'], leader: LEAD_ROLES, maint: MLEAD_ROLES, qc: QC_ROLES, fssc: FSSC_ROLES };
+  const ROLE_GROUPS = { mgmt: ['pm', 'head', 'chief'], sup: ['sup'], leader: LEAD_ROLES, maint: MLEAD_ROLES, qc: QC_ROLES, fssc: FSSC_ROLES, admin: ADMIN_ROLES };
   const VIEW_SCOPE = { prod: 'prod', sample: 'sample', maint: 'maint', fssc: 'fssc' };
   const shiftKey = ms => { const sh = L.shiftOf(ms); return sh.day + '/' + sh.period; };
   function loadSession() { try { S.session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { S.session = null; } }
@@ -168,7 +170,7 @@
   function viewStart() {   // (o antigo viewHome, sem uso desde v2.18.0, fica como estava)
     const ok = sessionOk(), secs = ['prod', 'sample', 'maint', 'fssc'];
     const sess = ok ? `<p><b>${esc(S.session.title)}</b> · ${esc(t('hmSince', { h: fmtTime(S.session.at) }))}</p>
-        <p class="sub">${secs.map(v => `${esc(t('nav_' + v))}: <b>${esc(canEdit(v) ? t('hmEdit') : t('hmRead'))}</b>`).join(' · ')}</p>
+        <p class="sub">${secs.map(v => canEdit(v) ? `<b class="ro-edit">${esc(t('nav_' + v))}</b>` : `<span class="ro-light">${esc(t('nav_' + v))}</span>`).join(' · ')}</p>
         <button class="btn" id="hmLogout">${esc(t('hmLogout'))}</button>`
       : `<label class="fld req">${esc(t('hmRole'))}<select id="hm_grp"><option value="">—</option>${Object.keys(ROLE_GROUPS).map(g => `<option value="${g}">${esc(t('hmg_' + g))}</option>`).join('')}</select></label>
         ${pinFld('hm_pin')}<button class="btn primary big" id="hmLogin">${esc(t('hmLogin'))}</button>
@@ -380,7 +382,7 @@
   }
   function view() {
     if (['holds', 'records'].indexOf(S.view) >= 0) S.view = 'prod';   // wsl (Zhax, 03-12-2026): Início volta (substitui v2.18.0 «sem Início»)
-    if (SET_VIEWS.indexOf(S.view) < 0) S.setOpen = false;   // ao sair das Definições volta a fechar
+    if (SET_VIEWS.indexOf(S.view) < 0) { S.setOpen = false; S.pinAdmin = false; }   // ao sair das Definições volta a fechar
     return roBar() + secWarnings(S.view) + (SET_VIEWS.indexOf(S.view) >= 0 && !settingsOpen() ? viewSetLock() : view0());
   }
   // wsl (Zhax, 03-12-2026): Definições só abrem com PIN (Supervisor, Chief Miller, Head Miller ou PM); sem nenhum PIN definido abrem livres
@@ -755,7 +757,7 @@
     if (!i || !list.length) { S.clearKey = null; return render(); }
     const reason = $('#wc_reason').value.trim();
     if (!reason) return toast(t('needClear'));
-    const w = await who($('#wc_pin').value, ['chief', 'sup', 'pm', 'head']); if (w.err) return toast(w.err);
+    const w = await who($('#wc_pin').value, ['chief', 'sup', 'pm', 'head', 'admin']); if (w.err) return toast(w.err);
     const role = w.role, by = w.title;
     const tms = Date.now();
     try { await DB.add('prodChanges', Object.assign(PU.newRec(tms), { kind: 'warnClear', key, keys: list.map(x => x.key), role, by, reason, text: i.text, t: tms })); }
@@ -1079,12 +1081,8 @@
       </section>
       <section class="card"><h3>${esc(t('rollSet'))}</h3>
         <button class="btn" data-nav="maint" data-mact="tab" data-v="rollset">${esc(t('rollSet'))}</button></section>
-      <section class="card"><h3>${esc(t('pinsTitle'))}</h3>
-        <div class="tablewrap"><table class="tbl"><tr><th></th><th>${esc(t('status'))}</th><th>${esc(t('newPin'))}</th></tr>${PIN_ROLES.map(k => `<tr><td>${esc(roleName(k))}</td>
-          <td><span class="chip ${S.rolePins[k] ? 'd-accept' : 'd-warn'}">${esc(S.rolePins[k] ? t('pinIsSet') : t('pinNotSet'))}</span></td>
-          <td><input type="password" autocomplete="off" maxlength="4" data-rpin="${k}" style="max-width:110px"></td></tr>`).join('')}</table></div>
-        ${PIN_ROLES.some(k => S.rolePins[k]) ? `<label class="fld">${esc(t('pinChiefToChange'))}<input type="password" autocomplete="off" maxlength="4" id="pinChief"></label>` : ''}
-        <button class="btn primary" id="savePin">${esc(t('savePin'))}</button></section>
+      ${pinSection()}
+      
       <section class="card"><h3>${esc(t('qualityLimits'))}</h3>
         <button class="btn" id="openLimits">${esc(t('editLimits'))}</button></section>
       <section class="card"><h3>${esc(t('limMasterTitle'))}</h3>
@@ -1219,7 +1217,7 @@
     if (pel) return PU.onClick(pel);
     const rc = e.target.closest('[data-reccat]');
     if (rc) { S.recCat = rc.dataset.reccat || ''; render(); return; }
-    const el = e.target.closest('[data-nav],[data-newsample],[data-wopen],[data-wsave],[data-phys],[data-haction],[data-detail],[data-correct],[data-repday],#saveSample,#waParse,#waImport,#closeModal,#genXlsx,#sendXlsx,#savePin,#openLimits,#saveLimits,#saveLines,#askNotif,#testAlert,#exportBk,#exportLim,#setUnlock,#hmLogin,#hmLogout');
+    const el = e.target.closest('[data-nav],[data-newsample],[data-wopen],[data-wsave],[data-phys],[data-haction],[data-detail],[data-correct],[data-repday],#saveSample,#waParse,#waImport,#closeModal,#genXlsx,#sendXlsx,#savePin,#openLimits,#saveLimits,#saveLines,#askNotif,#testAlert,#exportBk,#exportLim,#setUnlock,#hmLogin,#hmLogout,#pinAdminOpenBtn,#pinAdminClose');
     if (!el) return;
     if (el.dataset.nav) { S.view = el.dataset.nav; S.modal = null; if (S.view === 'prodset') S.prodDraft = null; if (S.view === 'sample' && !S.form) newForm(); render(); window.scrollTo(0, 0); return; }
     if (el.dataset.repday) { S.repDay = el.dataset.repday; S.view = 'report'; render(); return; }
@@ -1239,6 +1237,8 @@
       case 'sendXlsx': return sendExcel();
       case 'savePin': return savePin();
       case 'setUnlock': return setUnlock();
+      case 'pinAdminOpenBtn': return pinAdminOpen();
+      case 'pinAdminClose': S.pinAdmin = false; render(); return;
       case 'hmLogin': return sessionLogin();
       case 'hmLogout': return sessionLogout();
       case 'openLimits': if (!products().length) return toast(t('notConfigured')); S.view = 'limits'; S.limitsDraft = null; render(); return;
@@ -1281,6 +1281,26 @@
     if (el.id === 'importLim') { const f = el.files[0]; el.value = ''; return importLimitsMaster(f); }   // limpa para poder escolher o mesmo ficheiro de novo (ex.: após PIN errado)
   });
 
+  // Zhax 14-12-2026: com PIN de Administrador definido, o quadro dos PIN só abre com esse PIN (nem os quatro de cima o vêem).
+  // Sem PIN de Administrador (telemóveis já em uso) fica como antes, para ninguém ficar bloqueado; definir o do Administrador
+  // pela primeira vez pede o PIN do Chief Miller (como mudar um PIN já definido).
+  function pinSection() {
+    const adm = !!(S.rolePins.admin && S.pinAdmin);
+    if (S.rolePins.admin && !S.pinAdmin) return `<section class="card"><h3>🔒 ${esc(t('pinsTitle'))}</h3><p class="sub">${esc(t('pinAdminOnly'))}</p>
+        ${pinFld('pinAdminOpen', t('pinAdmin'))}<button class="btn primary" id="pinAdminOpenBtn">${esc(t('setOpen'))}</button></section>`;
+    return `<section class="card"><h3>${esc(t('pinsTitle'))}</h3>
+        <p class="sub">${esc(adm ? t('pinAdminNote') : t('pinsNote'))}</p>${S.rolePins.admin ? '' : `<p class="sub"><b>${esc(t('pinAdminFirst'))}</b></p>`}
+        <div class="tablewrap"><table class="tbl"><tr><th></th><th>${esc(t('status'))}</th><th>${esc(t('newPin'))}</th></tr>${PIN_ROLES.map(k => `<tr><td>${esc(roleName(k))}</td>
+          <td><span class="chip ${S.rolePins[k] ? 'd-accept' : 'd-warn'}">${esc(S.rolePins[k] ? t('pinIsSet') : t('pinNotSet'))}</span></td>
+          <td><input type="password" autocomplete="off" maxlength="4" data-rpin="${k}" style="max-width:110px"></td></tr>`).join('')}</table></div>
+        ${PIN_ROLES.some(k => S.rolePins[k]) && !adm ? `<label class="fld">${esc(t('pinChiefToChange'))}<input type="password" autocomplete="off" maxlength="4" id="pinChief"></label>` : ''}
+        <button class="btn primary" id="savePin">${esc(t('savePin'))}</button>
+        ${adm ? `<button class="btn" id="pinAdminClose">${esc(t('pinAdminClose'))}</button>` : ''}</section>`;
+  }
+  async function pinAdminOpen() {
+    const w = await who(($('#pinAdminOpen') || {}).value, ADMIN_ROLES, null, true); if (w.err) return toast(w.err);
+    S.pinAdmin = true; render();
+  }
   function roleName(k) { return roleTitle(k) + (LEAD_ROLES.indexOf(k) >= 0 && S.cfgP && S.cfgP.leaders && S.cfgP.leaders[k] ? ' · ' + S.cfgP.leaders[k] : ''); }
   async function savePin() {
     const nw = [...document.querySelectorAll('[data-rpin]')].filter(el => el.value !== '').map(el => ({ role: el.dataset.rpin, pin: el.value }));
@@ -1289,7 +1309,9 @@
     // v2.18.0: um PIN por função — o mesmo PIN em duas funções daria direitos errados
     if (new Set(nw.map(x => x.pin)).size < nw.length) return toast(t('pinDup'));
     for (const x of nw) for (const k of PIN_ROLES) if (k !== x.role && !nw.some(y => y.role === k) && await pinOk(S.rolePins[k], x.pin)) return toast(t('pinDup'));
-    if (nw.some(x => S.rolePins[x.role])) {   // mudar um PIN já definido: PIN do Chief Miller
+    if (S.rolePins.admin && !S.pinAdmin) return toast(t('pinAdminOnly'));   // Zhax 14-12-2026: só o Administrador
+    const anySet = PIN_ROLES.some(k => S.rolePins[k]);
+    if (!S.rolePins.admin && nw.some(x => S.rolePins[x.role] || (x.role === 'admin' && anySet))) {   // mudar um PIN já definido (ou o 1.º de Administrador): PIN do Chief Miller
       const r = await checkPin(($('#pinChief') || {}).value, ['chief']);
       if (!r.ok) return toast(r.noPin && !r.empty ? t('pinChiefNone') : pinMsg(r));
     }

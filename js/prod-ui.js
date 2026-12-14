@@ -800,7 +800,7 @@ window.ProdUI = function (C) {
   // Bin | Espaço vazio (m) | Quantidade | Tipo | Grau | Data de enchimento | Retenção. D/M: tipo e grau só com PIN de Supervisor ou acima;
   // chefes de turno só o espaço vazio; data de enchimento = última descarga recebida (Silo Cereais). C/M: tipo, grau e data vêm
   // da última ordem que usa a C/M (D/M da limpeza → C/M); o espaço vazio é mergulhado pelo chefe de turno.
-  const TOP = ['pm', 'head', 'chief', 'sup'];
+  const TOP = ['admin', 'pm', 'head', 'chief', 'sup'];
   const typeName = v => v ? t('ty_' + v) : '—';
   function lastLevel(id) {
     const s = (S.stocks || []).filter(x => x.levels && x.levels[id]).sort((a, b) => b.t - a.t)[0];
@@ -940,7 +940,7 @@ window.ProdUI = function (C) {
     S.trForm = null; await reload(); C.toast(t('trSaved', { kg: fmtKg(m.kg), b: m.binId })); keepScroll();
   }
   async function emptyDirty() {
-    const id = S.emptyBin, w = await whoP('eb_pin', ['sup', 'chief', 'head', 'pm']); if (!w) return; const by = w.title;
+    const id = S.emptyBin, w = await whoP('eb_pin', ['sup', 'chief', 'head', 'pm', 'admin']); if (!w) return; const by = w.title;
     const st = dirtyState(id);
     if (st.runningJobs.length) return C.toast(t('binInUse'));
     const r = await C.checkPin($('#eb_pin').value);
@@ -1746,7 +1746,7 @@ window.ProdUI = function (C) {
     const f = S.holdForm, note = String(($('#hd_note') || {}).value || '').trim();
     if (f.release && !note) return C.toast(t('holdReleaseNeed'));   // v2.28.0: motivo obrigatório na libertação (antes de pedir o PIN)
     const reason = f.release ? note : (note || String(f.reason || '').trim() || t('holdAuto'));   // retenção: nota opcional
-    const wh = await C.who(($('#hd_pin') || {}).value, ['sup', 'chief', 'head', 'pm']); if (wh.err) return C.toast(wh.err); const by = wh.title;
+    const wh = await C.who(($('#hd_pin') || {}).value, ['sup', 'chief', 'head', 'pm', 'admin']); if (wh.err) return C.toast(wh.err); const by = wh.title;
     const E = P.validateHold({ binId: f.binId, reason, by }, S.cfgP, holds(), f.release);
     if (E.length) return C.toast(E.map(x => t(x)).join(' · '));
     const r = await C.checkPin(($('#hd_pin') || {}).value);
@@ -1898,7 +1898,7 @@ window.ProdUI = function (C) {
     S.binAct = null; await reload(); C.toast(t('outSaved', { kg: fmtKg(v.kg), b: id })); keepScroll();
   }
   async function binAction(mode) {
-    const id = S.binAct.id, w = await whoP('ba_pin', mode === 'set' ? ['sup', 'chief', 'head', 'pm'] : null); if (!w) return; const by = w.title;
+    const id = S.binAct.id, w = await whoP('ba_pin', mode === 'set' ? ['sup', 'chief', 'head', 'pm', 'admin'] : null); if (!w) return; const by = w.title;
     const st = P.binState(id, S.binEvents);
     if (mode === 'empty') {
       const job = st.jobUid ? S.jobs.find(j => j.uid === st.jobUid) : null;
@@ -1975,7 +1975,7 @@ window.ProdUI = function (C) {
   async function saveProdSet() {
     const reason = $('#psReason').value.trim();
     if (!reason) return C.toast(t('needByReason'));
-    const wp = await whoP('psPin', ['sup', 'chief', 'head', 'pm']); if (!wp) return; const by = wp.title;
+    const wp = await whoP('psPin', ['sup', 'chief', 'head', 'pm', 'admin']); if (!wp) return; const by = wp.title;
     const n = JSON.parse(JSON.stringify(S.cfgP));
     const bad = [];
     document.querySelectorAll('[data-ps]').forEach(el => {
@@ -2062,7 +2062,7 @@ window.ProdUI = function (C) {
   async function saveCodes() {
     const reason = $('#cdReason').value.trim();
     if (!reason) return C.toast(t('needByReason'));
-    const wp = await whoP('cdPin', ['sup', 'chief', 'head', 'pm']); if (!wp) return; const by = wp.title;
+    const wp = await whoP('cdPin', ['sup', 'chief', 'head', 'pm', 'admin']); if (!wp) return; const by = wp.title;
     const list = JSON.parse(JSON.stringify(codes()));
     document.querySelectorAll('[data-cd]').forEach(el => {
       const [i, f] = el.dataset.cd.split('|'); const c = list[Number(i)]; if (!c) return;
