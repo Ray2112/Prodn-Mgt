@@ -146,6 +146,12 @@
     if (noPins()) return true;
     return sessionOk() && SCOPE_ROLES[sc].indexOf(S.session.role) >= 0;
   }
+  // Zhax 14-12-2026: Enter depois do PIN entra (Início), abre as Definições ou os PIN (Administrador)
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !e.target) return;
+    const go = { hm_pin: () => sessionLogin(), setPin: () => setUnlock(), pinAdminOpen: () => pinAdminOpen() }[e.target.id];
+    if (go) { e.preventDefault(); go(); }
+  });
   async function sessionLogin() {
     const grp = ($('#hm_grp') || {}).value, pin = ($('#hm_pin') || {}).value;
     if (!ROLE_GROUPS[grp]) return toast(t('hmPickRole'));

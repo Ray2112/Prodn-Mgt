@@ -1030,14 +1030,39 @@ window.ProdUI = function (C) {
     catch (x) { return C.toast(t('saveFailed')); }
     S.rpForm = null; await reload(); C.toast(t('rpStarted')); keepScroll();
   }
+  // ---------- Zhax 14-12-2026: Iniciar / Terminar limpeza no turno (o mesmo registo «em marcha» da área Limpeza) ----------
+  function cleanForm() {
+    const f = S.clForm, on = f.mode === 'stop';
+    return `<section class="card"><h3>${esc(t(on ? 'clStopTitle' : 'clStartTitle'))}</h3>
+      <label class="fld req">${esc(t(on ? 'clStopTime' : 'runStart'))}<input type="time" id="cl_time" value="${esc(f.time || hmNow())}"></label>
+      <label class="fld">${esc(t('comments'))}<input id="cl_c" value="${esc(f.comment || '')}"></label>
+      ${C.pinFld('cl_pin')}<button class="btn primary big" data-pact="clsave">${esc(t(on ? 'clStopBtn' : 'clStartBtn'))}</button> <button class="btn ghost" data-pact="clcancel">${esc(t('cancel'))}</button></section>`;
+  }
+  async function saveClean() {
+    const sel = shiftSel(), li = shiftRec('login', sel.day, sel.period);
+    if (!li) return C.toast(t('rpNeedLogin'));
+    const want = S.clForm.mode !== 'stop', cur = P.runState(S.shiftLog, sel.day, sel.period, now() + 24 * 3600000).areas.cleaning;
+    if (cur.on === want) return C.toast(t(want ? 'clAlready' : 'clNotOn'));
+    const f = { mode: S.clForm.mode, time: ($('#cl_time') || {}).value || '', comment: (($('#cl_c') || {}).value || '').trim() };
+    S.clForm = f;
+    const at = P.shiftTimeMs(shiftRange(sel.day, sel.period)[0], sel.period, f.time); if (at === null) return C.toast(t('runTimeNeed', { a: t('ra_cleaning') }));
+    const w = await whoP('cl_pin'); if (!w) return;
+    const tms = now();
+    try { await DB.add('shiftLog', Object.assign(base(tms), { kind: 'runState', t: tms, prodDay: sel.day, period: sel.period, shift: sel.day + '/' + sel.period, crew: li.crew, by: w.title,
+      area: 'cleaning', on: want, at, time: f.time, comment: f.comment })); }
+    catch (x) { return C.toast(t('saveFailed')); }
+    S.clForm = null; await reload(); C.toast(t(want ? 'clStarted' : 'clStopped')); keepScroll();
+  }
   function viewJobs() {
     const running = (S.jobs || []).filter(j => j.status === 'running').sort((a, b) => a.lineId < b.lineId ? -1 : 1);
     const closed = (S.jobs || []).filter(j => j.status !== 'running').sort((a, b) => b.closedAt - a.closedAt).slice(0, 1);   // v2.27.0 (Zhax, 27-11-2026): só a última fechada; as restantes nos Relatórios
-    const sel = shiftSel(), rp = P.runState(S.shiftLog, sel.day, sel.period, now() + 24 * 3600000).areas.reproc;
+    const sel = shiftSel(), rs0 = P.runState(S.shiftLog, sel.day, sel.period, now() + 24 * 3600000), rp = rs0.areas.reproc, cl = rs0.areas.cleaning;
+    const clLine = cl.on ? `<div class="hold job"><b>${esc(t('clOn', { h: C.fmtTime(cl.at) }))}</b>${cl.comment ? `<div><small>${esc(cl.comment)}</small></div>` : ''}</div>` : '';
     const rpLine = rp.on ? `<div class="hold job"><b>${esc(t('rpOn', { h: C.fmtTime(rp.at) }))}</b>${rp.reprocStart ? `<div><small>${esc(t('rpBags'))}: ${esc(String(rp.bagsAvail))} · ${esc(t('rpSection'))}: ${esc(rp.pneuSection || '—')}</small></div>` : ''}</div>` : '';
-    return (S.jobForm ? jobFormView() : S.rpForm ? reprocForm() : `<section class="card"><button class="btn primary big" data-pact="newjob">＋ ${esc(t('newJob'))}</button>
-        ${rp.on ? '' : `<button class="btn big" data-pact="rpnew">＋ ${esc(t('rpStartBtn'))}</button>`}</section>`) +
-      `<section class="card"><h3>${esc(t('jobsRunning'))}</h3>${rpLine}${running.length ? running.map(jobCard).join('') : rpLine ? '' : `<p class="sub">${esc(t('noJobs'))}</p>`}</section>
+    return (S.jobForm ? jobFormView() : S.rpForm ? reprocForm() : S.clForm ? cleanForm() : `<section class="card"><button class="btn primary big" data-pact="newjob">＋ ${esc(t('newJob'))}</button>
+        ${rp.on ? '' : `<button class="btn big" data-pact="rpnew">＋ ${esc(t('rpStartBtn'))}</button>`}
+        <button class="btn big" data-pact="${cl.on ? 'clstop' : 'clnew'}">${cl.on ? '■ ' + esc(t('clStopBtn')) : '＋ ' + esc(t('clStartBtn'))}</button></section>`) +
+      `<section class="card"><h3>${esc(t('jobsRunning'))}</h3>${rpLine}${clLine}${running.length ? running.map(jobCard).join('') : rpLine || clLine ? '' : `<p class="sub">${esc(t('noJobs'))}</p>`}</section>
       <section class="card"><h3>${esc(t('jobsClosed'))}</h3>${closed.length ? closed.map(jobCard).join('') : '<p class="sub">—</p>'}</section>`;
   }
   function allocText(alloc) { return (alloc || []).map(a => esc(a.bin || a.silo) + ' ' + fmtKg(a.kg) + ' kg' + (isNum(a.pct) ? ' (' + esc(C.fmtNum(a.pct)) + ' %)' : '')).join(isNum((alloc || [])[0] && alloc[0].pct) ? ' + ' : ' → '); }
@@ -2131,6 +2156,10 @@ window.ProdUI = function (C) {
       case 'rpnew': S.rpForm = {}; keepScroll(); return;
       case 'rpcancel': S.rpForm = null; keepScroll(); return;
       case 'rpsave': return saveReproc();
+      case 'clnew': S.clForm = { mode: 'start' }; keepScroll(); return;
+      case 'clstop': S.clForm = { mode: 'stop' }; keepScroll(); return;
+      case 'clcancel': S.clForm = null; keepScroll(); return;
+      case 'clsave': return saveClean();
       case 'mqstage': S.mqStage = el.dataset.v; S.mqForm = {}; keepScroll(); return;
       case 'mqsave': return saveMaizeQc();
       case 'addoutput': S.jobForm.outputs.push(newOutput()); keepScroll(); return;
