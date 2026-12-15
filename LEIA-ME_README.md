@@ -1,4 +1,9 @@
-# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.32.0
+# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.32.1
+
+> **v2.32.1 — O logout já não exige a leitura das bins D/M e C/M (lêem-se uma vez por dia, no turno da manhã); no logout só entram as leituras das balanças.**
+>
+> *EN:* Logout no longer requires a D/M and C/M bin reading (the bins are read once a day, on the morning shift); only the scale readings are entered at logout.
+>
 
 > **v2.32.0 — Turno: novo cartão «Reconciliação do turno — bins D/M e C/M» (no logout e no Excel do turno). D/M: início + recebido dos silos − Limpeza − Impurezas = esperado; C/M: início + Limpeza − B1 = esperado; comparado com a leitura das bins no fim. Totais por tipo e grau e movimento de cada bin. Usa a leitura das bins mais recente antes do login e a mais recente até ao logout. Login de turno: as leituras iniciais das balanças vêm já preenchidas com as finais do logout do turno anterior (podem ser corrigidas). O logout só grava depois de lidas as bins D/M e C/M nesse turno (separador Milho).**
 >
