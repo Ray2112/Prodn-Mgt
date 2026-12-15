@@ -445,7 +445,9 @@ window.ProdUI = function (C) {
       <button class="btn small" data-pact="lgjobadd">＋ ${esc(t('sjAdd'))}</button><div id="lg_jobs">${jobChips()}</div>
       <h4>${esc(t('procTitle'))}</h4>${procPlanHtml()}
       <h4>${esc(t('runTitle'))}</h4>${runFields('lg')}
-      <h4>${esc(t('scalesStart'))}</h4>${scaleInputs('lgs')}
+      ${(() => { const pv = prevShiftOf(day, per), plo = shiftRec('logout', pv.day, pv.period), ok = plo && plo.scalesEnd && P.SCALES.some(k => isNum(plo.scalesEnd[k]));
+        // Zhax 15-12-2026: as leituras iniciais vêm do logout do turno anterior (podem ser corrigidas antes de gravar)
+        return `<h4>${esc(t('scalesStart'))}</h4>${ok ? `<p class="sub">${esc(t('scalesFromPrev', { s: t('shift_' + pv.period), d: C.fmtDT(plo.t) }))}</p>` : ''}${scaleInputs('lgs', ok ? plo.scalesEnd : null)}`; })()}
       <label class="fld">${esc(t('comments'))}<textarea rows="2" id="lg_comments"></textarea></label>
       <button class="btn primary big" data-pact="shiftlogin">${esc(t('loginBtn'))}</button></section>`;
     const loginCard = `<section class="card"><h3>${esc(t('loginTitle'))} · ${esc(C.fmtDT(li.t))}</h3>
@@ -456,7 +458,7 @@ window.ProdUI = function (C) {
       ${li.comments ? `<p><small>${esc(li.comments)}</small></p>` : ''}</section>`;
     const range = shiftRange(day, per);
     const sm = P.shiftSummary(day, per, range, { log: S.shiftLog, jobs: S.jobs, now: now(), codes: codes() });
-    if (!lo) return head + loginCard + runCard(day, per) + scalesCard(li, null, day, per) + `<section class="card"><h3>${esc(t('logoutTitle'))}</h3>
+    if (!lo) return head + loginCard + runCard(day, per) + scalesCard(li, null, day, per) + shiftReconCard(li, null) + `<section class="card"><h3>${esc(t('logoutTitle'))}</h3>
       <div class="kpis"><div><b>${sm.jobs.length}</b><span>${esc(t('ptab_jobs'))}</span></div><div><b>${sm.issues.length}</b><span>${esc(t('ptab_stops'))}</span></div>
         <div><b>${sm.downtimeMin}</b><span>${esc(t('downtimeMin'))}</span></div></div>
       <label class="fld req">${esc(t('stateNow'))}<select id="lo_state"><option value="on">${esc(t('state_on'))}</option><option value="off">${esc(t('state_off'))}</option></select></label>
@@ -469,7 +471,7 @@ window.ProdUI = function (C) {
       ${C.pinFld('lo_pin', t('leaderPin'))}
       <div id="lo_check">${logoutCheckHtml(li, day, per)}</div>
       <button class="btn primary big" data-pact="shiftlogout">${esc(t('logoutBtn'))}</button></section>`;
-    return head + loginCard + scalesCard(li, lo, day, per) + `<section class="card"><h3>${esc(t('logoutTitle'))} · ${esc(C.fmtDT(lo.t))}</h3>
+    return head + loginCard + scalesCard(li, lo, day, per) + shiftReconCard(li, lo) + `<section class="card"><h3>${esc(t('logoutTitle'))} · ${esc(C.fmtDT(lo.t))}</h3>
       <div class="kv"><span>${esc(t('stateNow'))}</span><b>${esc(t('state_' + lo.state))}</b></div>
       <div class="kv"><span>${esc(t('targetAchieved'))}</span><b>${isNum(lo.achievedPct) ? esc(String(lo.achievedPct).replace('.', ',')) + ' %' : '—'} <small>(${esc(t('dayB1'))} ${isNum(lo.dayB1Kg) ? fmtKg(lo.dayB1Kg) + ' kg' : '—'} / ${esc(t('targetT'))} ${isNum(lo.targetKg) ? fmtKg(lo.targetKg) + ' kg' : '—'})</small></b></div>
       ${(lo.activitiesPct || []).length ? `<p><b>${esc(t('activitiesDone'))}:</b><br><small>${lo.activitiesPct.map(x => esc(itemLabel(x)) + ': ' + esc(String(x.pct).replace('.', ',')) + ' %').join('<br>')}</small></p>`
@@ -592,6 +594,28 @@ window.ProdUI = function (C) {
         <td class="${lo && (lo.negative || []).indexOf(k) >= 0 ? 'd-reject' : ''}">${isNum(mv(k)) ? P.fmtScale(mv(k)) : '—'}</td><td>${isNum(dayTot(k)) ? P.fmtScale(dayTot(k)) : '—'}</td></tr>`).join('')}</table></div></section>`;
   }
 
+  // Zhax 14-12-2026: reconciliação do turno das bins D/M e C/M, com totais por tipo e grau e movimento de cada bin
+  function shiftReconCard(li, lo) {
+    const R = P.shiftReconcile({ cfgP: S.cfgP, stocks: S.stocks, moves: S.moves, login: li, logout: lo, nowMs: now() });
+    const k = v => isNum(v) ? fmtKg(v) : '—', kgT = v => isNum(v) ? fmtKg(v) + ' kg' : '<span class="sub">' + esc(t('noData')) + '</span>';
+    const dCls = x => !isNum(x.diffPct) ? '' : Math.abs(x.diffPct) > 2 ? 'd-reject' : Math.abs(x.diffPct) > 1 ? 'd-warn' : 'd-accept';
+    const part = (g, x, rows) => {
+      if (!x.start) return `<h4>${esc(t('mz_' + g))}</h4><p class="sub">${esc(t('shrNoStart'))}</p>`;
+      if (!x.end) return `<h4>${esc(t('mz_' + g))}</h4><p class="sub">${esc(t('shrNoRead'))}</p>`;
+      return `<h4>${esc(t('mz_' + g))}</h4><p class="sub">${esc(t('shrReads', { a: C.fmtDT(x.start.t), b: C.fmtDT(x.end.t) }))}</p>
+        <div class="tablewrap"><table class="tbl">${rows.map(([lab, val, sign]) => `<tr><td>${esc(lab)}</td><td>${sign || ''}${kgT(val)}</td></tr>`).join('')}
+        <tr><td><b>${esc(t('rcExpected'))}</b></td><td><b>${kgT(x.expected)}</b></td></tr><tr><td><b>${esc(t('shrEnd'))}</b></td><td><b>${kgT(x.end.kg)}</b></td></tr>
+        <tr><td><b>${esc(t('rcDiff'))}</b></td><td class="${dCls(x)}"><b>${isNum(x.diff) ? (Math.abs(x.diff) < 0.5 ? '✓ ' + esc(t('shrOk')) : (x.diff > 0 ? '+' : '') + fmtKg(x.diff) + ' kg' + (isNum(x.diffPct) ? ' (' + String(x.diffPct).replace('.', ',') + ' %)' : '')) : esc(t('noData'))}</b></td></tr></table></div>
+        <div class="sub strong">${esc(t('shrGroups'))}</div><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('mzType'))}</th><th>${esc(t('mzGrade'))}</th><th>${esc(t('shrStart'))}</th><th>${esc(t('shrEnd'))}</th></tr>
+          ${x.groups.map(r => `<tr><td>${esc(r.colour)}</td><td>${esc(r.grade)}</td><td>${k(r.start)}</td><td>${k(r.end)}</td></tr>`).join('')}</table></div>
+        <div class="sub strong">${esc(t('shrBins'))}</div><div class="tablewrap"><table class="tbl"><tr><th>Bin</th><th>${esc(t('shrStart'))}</th>${g === 'dm' ? `<th>${esc(t('rcReceived'))}</th>` : ''}<th>${esc(t('shrEnd'))}</th><th>${esc(t('shrChange'))}</th></tr>
+          ${x.bins.map(b => `<tr><td><b>${esc(b.id)}</b><br><small>${esc([b.colour, b.grade].filter(Boolean).join(' · '))}</small></td><td>${k(b.start)}</td>${g === 'dm' ? `<td>${k(b.received)}</td>` : ''}<td>${k(b.end)}</td><td>${isNum(b.change) ? (b.change > 0 ? '+' : '') + fmtKg(b.change) : '—'}</td></tr>`).join('')}</table></div>`;
+    };
+    return `<section class="card"><h3>${esc(t('shrTitle'))}</h3>
+      ${part('dm', R.dm, [[t('shrStart'), R.dm.start && R.dm.start.kg], [t('rcReceived'), R.dm.received, '+ '], [t('scale_clean'), R.dm.clean, '− '], [t('scale_screenings'), R.dm.screenings, '− ']])}
+      ${part('cm', R.cm, [[t('shrStart'), R.cm.start && R.cm.start.kg], [t('scale_clean'), R.cm.clean, '+ '], ['B1', R.cm.b1, '− ']])}
+      ${R.final ? '' : `<p class="sub">${esc(t('shrScales'))}</p>`}</section>`;
+  }
   // ---------- logout: o que falta (v2.17.0, Zhax 17-11-2026) ----------
   function logoutMissing(li, day, per) {
     const out = [];
@@ -599,6 +623,8 @@ window.ProdUI = function (C) {
     const sc = P.readScales(scaleVals('los'));
     sc.bad.forEach(k => out.push(t('lmScale', { s: t('scale_' + k) })));
     if (P.runState(S.shiftLog, day, per, now() + 24 * 3600000).areas.reproc.on) { const b = P.num(($('#lo_bags') || {}).value); if (b === null || isNaN(b) || b < 0 || Math.round(b) !== b) out.push(t('lmBags')); }
+    // Zhax 15-12-2026: para fechar a reconciliação do turno, as bins D/M e C/M têm de ser lidas depois do login (separador Milho)
+    [['dm', dmIds()], ['cm', cmIds()]].forEach(([g, ids]) => { if (ids.length && !P.readingAt(S.stocks, ids, now(), li.t)) out.push(t('lmBins', { g: t('mz_' + g) })); });
     if (!/^[A-Za-z0-9]{4}$/.test((($('#lo_pin') || {}).value) || '')) out.push(t('lmPin'));
     return out;
   }
@@ -1683,6 +1709,16 @@ window.ProdUI = function (C) {
       [t('activitiesDone'), lo ? lo.activitiesDone : ''], [t('comments') + ' (' + t('logoutTitle') + ')', lo ? lo.comments || '' : '']]);
     add(t('ptab_bins'), [[t('bin'), t('fedBy'), t('capacityT'), t('content'), t('since')],
       ...S.cfgP.bins.map(b => { const st = P.binState(b.id, S.binEvents); return [b.id, b.lines.join('/'), isNum(b.capKg) ? b.capKg : '', st.productId ? C.prodName(st.productId) : t('binEmpty'), st.since ? C.fmtDT(st.since) : '']; })]);
+    // Zhax 14-12-2026: reconciliação do turno das bins D/M e C/M
+    { const li = shiftRec('login', ls.day, ls.period), lo = shiftRec('logout', ls.day, ls.period);
+      if (li) { const R = P.shiftReconcile({ cfgP: S.cfgP, stocks: S.stocks, moves: S.moves, login: li, logout: lo, nowMs: now() }), rows = [[t('shrTitle')]];
+        [['dm', R.dm, [[t('shrStart'), R.dm.start && R.dm.start.kg], [t('rcReceived'), R.dm.received], [t('scale_clean'), -1], [t('scale_screenings'), -1]]], ['cm', R.cm, [[t('shrStart'), R.cm.start && R.cm.start.kg], [t('scale_clean'), R.cm.clean], ['B1', -1]]]].forEach(([g, x, ins]) => {
+          rows.push([], [t('mz_' + g)], [t('shrStart'), x.start ? C.fmtDT(x.start.t) : t('noData')], [t('shrEnd'), x.end ? C.fmtDT(x.end.t) : t('noData')]);
+          ins.forEach(([lab, v]) => { const o = v === -1 ? (g === 'dm' ? (lab === t('scale_clean') ? x.clean : x.screenings) : x.b1) : v; rows.push([lab, v === -1 && isNum(o) ? -o : o]); });
+          rows.push([t('rcExpected'), x.expected], [t('shrEnd'), x.end ? x.end.kg : null], [t('rcDiff'), x.diff], [], [t('mzType'), t('mzGrade'), t('shrStart'), t('shrEnd')], ...x.groups.map(r => [r.colour, r.grade, r.start, r.end]),
+            [], ['Bin', t('shrStart'), t('rcReceived'), t('shrEnd'), t('shrChange')], ...x.bins.map(b => [b.id + ' ' + [b.colour, b.grade].filter(Boolean).join(' · '), b.start, g === 'dm' ? b.received : '', b.end, b.change]));
+        });
+        add(t('rcTitle'), rows); } }
     return wb;
   }
   // wsl (Zhax, 03-12-2026): resumo do turno — o que falta fica «sem dados», nunca estimado

@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.31.0';
+  const VERSION = '2.32.0';
   const COLOURS = ['Amarelo', 'Branco'];
   const MZ_TYPES = ['Branco', 'Amarelo', 'Mistura'];   // v2.18.0 (Zhax, 26-11-2026): tipo nas bins D/M e C/M — branco, amarelo, mistura
   const SILO_GRADES = ['G1', 'G2', 'OFF', 'PRI'];          // designações da app de Silos (REJ nunca vai a moagem)
@@ -1301,6 +1301,41 @@
       dm: Object.assign(one(dm, [received], [clean, scr]), { received, clean, screenings: scr }),
       cm: Object.assign(one(cm, [clean], [b1]), { clean, b1 }) };
   }
+  // Zhax 14-12-2026: reconciliação do TURNO das bins D/M e C/M (no logout), pelas leituras das bins mais perto do login e do logout.
+  // início = leitura do grupo mais recente até ao login; fim = leitura mais recente até ao logout (ou agora), depois do início.
+  // D/M: início + recebido dos silos − Limpeza − Impurezas = esperado; C/M: início + Limpeza − B1 = esperado (a água fica na diferença).
+  // Balanças do turno: as do logout (ou as escritas no ecrã antes de gravar). Sem dados → null, nunca estimado.
+  function readingAt(stocks, ids, tMax, tMin) {
+    const ok = (stocks || []).filter(s => s && s.levels && isNum(s.t) && s.t <= tMax && (tMin === undefined || s.t > tMin) && ids.every(id => s.levels[id] && isNum(s.levels[id].kg))).sort((a, b) => b.t - a.t)[0];
+    return ok ? { t: ok.t, kg: r3(ids.reduce((a, id) => a + ok.levels[id].kg, 0)), levels: ok.levels } : null;
+  }
+  function byTypeGrade(levels, ids) {
+    const out = {};
+    ids.forEach(id => { const L = levels && levels[id]; if (!L || !isNum(L.kg)) return; const k = (L.colour || '?') + '|' + (L.grade || '?'); out[k] = r3((out[k] || 0) + L.kg); });
+    return out;
+  }
+  function shiftReconcile(ctx) {
+    const c = ctx || {}, li = c.login, lo = c.logout, tEnd = lo ? lo.t : c.nowMs, sk = (lo && lo.shiftKg) || c.scalesKg || {};
+    const dm = (c.cfgP.dirtyBins || []).map(b => b.id), cm = (c.cfgP.temperedBins || []).map(b => b.id);
+    const sc = k => isNum(sk[k]) ? sk[k] : null;
+    const one = (ids, insF, outs) => {
+      const a = li ? readingAt(c.stocks, ids, li.t) : null, b = li && a ? readingAt(c.stocks, ids, tEnd, a.t) : null;
+      const ins = insF(a, b);
+      const exp = a && b && ins.every(isNum) && outs.every(isNum) ? r3(a.kg + ins.reduce((x, v) => x + v, 0) - outs.reduce((x, v) => x + v, 0)) : null;
+      const diff = isNum(exp) ? r3(b.kg - exp) : null;
+      const bins = ids.map(id => ({ id, start: a ? a.levels[id].kg : null, end: b ? b.levels[id].kg : null,
+        received: a && b ? r3((c.moves || []).filter(m => m && m.type === 'TRANSFER' && m.binId === id && m.t > a.t && m.t <= b.t && isNum(m.kg)).reduce((x, m) => x + m.kg, 0)) : null,
+        colour: ((b || a || {}).levels || {})[id] ? (b || a).levels[id].colour || '' : '', grade: ((b || a || {}).levels || {})[id] ? (b || a).levels[id].grade || '' : '' }));
+      bins.forEach(x => { x.change = isNum(x.start) && isNum(x.end) ? r3(x.end - x.start) : null; });
+      const ga = a ? byTypeGrade(a.levels, ids) : {}, gb = b ? byTypeGrade(b.levels, ids) : {};
+      const groups = Object.keys(Object.assign({}, ga, gb)).sort().map(k => ({ colour: k.split('|')[0], grade: k.split('|')[1], start: a ? (ga[k] || 0) : null, end: b ? (gb[k] || 0) : null }));
+      return { start: a, end: b, expected: exp, diff, diffPct: isNum(diff) && exp ? Math.round(diff / exp * 1000) / 10 : null, bins, groups };
+    };
+    const D = one(dm, (a, b) => [a && b ? r3((c.moves || []).filter(m => m && m.type === 'TRANSFER' && dm.indexOf(m.binId) >= 0 && m.t > a.t && m.t <= b.t && isNum(m.kg)).reduce((x, m) => x + m.kg, 0)) : null], [sc('clean'), sc('screenings')]);
+    D.received = D.bins.every(x => isNum(x.received)) ? r3(D.bins.reduce((x, y) => x + y.received, 0)) : null;
+    const M = one(cm, () => [sc('clean')], [sc('b1')]);
+    return { dm: Object.assign(D, { clean: sc('clean'), screenings: sc('screenings') }), cm: Object.assign(M, { clean: sc('clean'), b1: sc('b1') }), final: !!lo };
+  }
   // Totais por tipo (cor) e grau, da leitura mais recente de cada bin no dia
   function maizeByGrade(stocks, day, ids) {
     const out = {};
@@ -1470,7 +1505,7 @@
     });
     return { from: days[0], to: days[days.length - 1], rows, targetKg: sum('targetKg'), b1Kg: sum('b1Kg'), pct, pctDays: both.length, downtimeMin, byCat, byOee };
   }
-  const api = { measureStats, weekDays, weekSummary, B1_TARGET_DEFAULT, b1Target, MZQC_LIMITS_DEFAULT, MZQC_LIM_KEYS, maizeQcLimits, maizeQcDecide, PNEU_SECTIONS_DEFAULT, pneuSections, MZQC_STAGES, validateMaizeQc, maizeQcDay, validateReprocStart, DIP_CM, dipSpec, reconcile, maizeByGrade, groupReading, dayBefore, RUN_AREAS, shiftTimeMs, runState, PROC_GROUPS, PROC_TASK_CODES, PROC_MAINT_DEFAULT, expandSections, procMaintCfg, validateProcMaint, procLast, readPct, HOLD_KINDS, holdableBins, binHolds, validateHold, readBinKg, productTotals, scaleNum, fmtScale, SHIFT_JOBS, CONTINUOUS_FEED, AUTO_FEED_FROM, autoFeedFromMs, gmEvMs, parseSilosStatus, grainMgtMoves, SCALES, SCALE_SCADA, STOP_CATS, STOP_ACTS, STOP_PREFIX, codeInCat, MZ_TYPES, codesForCat, validateStop, readScales, shiftScaleKg, dayPlan, achievedPct, DIP, dipKg, SOFT, soften, OUT_DESTS, validateDispatch, STOCK_KINDS, stockBins, validateBinStock, lastStock, binLevel, stockDone, SR_KINDS, SR_POINTS, effectiveReadings, validateShiftReading, shiftTotals, planQueue, planFeed, buildBinsStatus, BINS_STATUS_SCHEMA, VERSION, COLOURS, SILO_GRADES, GRAIN_SILOS, DEFAULT_DIRTY_BINS, DEFAULT_TEMPERED_BINS, MASTER_SOURCE, dirtyBinState, validateTransfer, crewLeader, leaderNames, transferredAfter, parseSiloList, nonCanonical, DOWNTIME_CODES, DOWNTIME_SOURCE, TIER3, OEE_TREAT, OEE_KEY, mergeCodes, migrateUnits, defaultCodes, findCode, validateCodes, ACT_TYPES, JOB_STATUS, DEFAULT_BINS, BIN_SOURCE,
+  const api = { shiftReconcile, readingAt, measureStats, weekDays, weekSummary, B1_TARGET_DEFAULT, b1Target, MZQC_LIMITS_DEFAULT, MZQC_LIM_KEYS, maizeQcLimits, maizeQcDecide, PNEU_SECTIONS_DEFAULT, pneuSections, MZQC_STAGES, validateMaizeQc, maizeQcDay, validateReprocStart, DIP_CM, dipSpec, reconcile, maizeByGrade, groupReading, dayBefore, RUN_AREAS, shiftTimeMs, runState, PROC_GROUPS, PROC_TASK_CODES, PROC_MAINT_DEFAULT, expandSections, procMaintCfg, validateProcMaint, procLast, readPct, HOLD_KINDS, holdableBins, binHolds, validateHold, readBinKg, productTotals, scaleNum, fmtScale, SHIFT_JOBS, CONTINUOUS_FEED, AUTO_FEED_FROM, autoFeedFromMs, gmEvMs, parseSilosStatus, grainMgtMoves, SCALES, SCALE_SCADA, STOP_CATS, STOP_ACTS, STOP_PREFIX, codeInCat, MZ_TYPES, codesForCat, validateStop, readScales, shiftScaleKg, dayPlan, achievedPct, DIP, dipKg, SOFT, soften, OUT_DESTS, validateDispatch, STOCK_KINDS, stockBins, validateBinStock, lastStock, binLevel, stockDone, SR_KINDS, SR_POINTS, effectiveReadings, validateShiftReading, shiftTotals, planQueue, planFeed, buildBinsStatus, BINS_STATUS_SCHEMA, VERSION, COLOURS, SILO_GRADES, GRAIN_SILOS, DEFAULT_DIRTY_BINS, DEFAULT_TEMPERED_BINS, MASTER_SOURCE, dirtyBinState, validateTransfer, crewLeader, leaderNames, transferredAfter, parseSiloList, nonCanonical, DOWNTIME_CODES, DOWNTIME_SOURCE, TIER3, OEE_TREAT, OEE_KEY, mergeCodes, migrateUnits, defaultCodes, findCode, validateCodes, ACT_TYPES, JOB_STATUS, DEFAULT_BINS, BIN_SOURCE,
     defaultProdConfig, addFinishedBins, num, waterFor, waterRate, defaultFeedKgh, feedKghOf, siloKg, snapshotFromSilosBackup,
     availableKg, allocate, jobOutputs, jobProducts, recipeSet, OLD_DOWNTIME_SOURCES, dampenerMax, recipeFit, binState, binCheck, validateJob, readingCalc, needsShiftReading, parseBins, binsText,
     validateProdConfig, prodConfigDiff, effectiveLog, validateIssue, validateActivity, reprocMins, reprocPct, REPROC_BAGS_PER_HOUR, shiftSummary, uid, validProdBackup };
