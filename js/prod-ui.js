@@ -1833,12 +1833,28 @@ window.ProdUI = function (C) {
     S.holdForm = null; await reload(); C.toast(t(f.release ? 'holdReleased' : 'holdSaved', { b: b.id })); keepScroll();
   }
   function holdIssues() { const H = holds(); return Object.keys(H).map(id => t('holdIssue', { b: id, r: H[id].reason })); }
+  // Zhax 15-12-2026: reconciliação diária da fuba que saiu das bins de produto (abertura + entrada − saída = esperado; fecho; diferença)
+  function fubaCard() {
+    const day = S.fbDay || L.prodDay(now()), [s0, s1] = L.prodDayRange(day);
+    const R = P.fubaDay({ cfgP: S.cfgP, stocks: S.stocks, jobs: S.jobs, binEvents: S.binEvents, startMs: s0, endMs: s1, day });
+    const kg = v => isNum(v) ? fmtKg(v) : '—', sg = v => isNum(v) ? (v > 0 ? '+' : '') + fmtKg(v) : '—';
+    const dl = d => t('dest_' + d) === 'dest_' + d ? d : t('dest_' + d);
+    const dests = Object.keys(R.byDest);
+    const prow = p => `<tr><td>${esc(p.productId ? C.prodName(p.productId) : '—')}<br><small>${esc(p.bins.join(', '))}</small></td><td>${kg(p.open)}</td><td>${kg(p.inKg)}</td><td>${kg(p.outKg)}</td><td>${kg(p.expected)}</td><td>${kg(p.close)}</td><td>${sg(p.diff)}</td><td><b>${kg(p.dayOutKg)}</b></td></tr>`
+      + (p.missing.length ? `<tr><td colspan="8"><small>${esc(t('fbNoRead', { b: p.missing.join(', ') }))}</small></td></tr>` : '');
+    return `<section class="card"><h3>${esc(t('fbTitle'))}</h3><label class="fld">${esc(t('prodDay'))}<input type="date" id="fbDay" value="${esc(day)}"></label>
+      <p class="sub">${esc(t('fbNote'))}</p>
+      <div class="kpis k2"><div><b>${kg(R.dayOutKg)}</b><span>${esc(t('fbDayOut'))} (kg)</span></div><div><b>${R.bins.reduce((a, b) => a + b.dayOutN, 0)}</b><span>${esc(t('fbOutN'))}</span></div></div>
+      ${dests.length ? `<h4>${esc(t('fbByDest'))}</h4><div class="tablewrap"><table class="tbl">${dests.map(d => `<tr><td>${esc(dl(d))}</td><td>${kg(R.byDest[d])} kg</td></tr>`).join('')}</table></div>` : ''}
+      ${R.products.length ? `<h4>${esc(t('fbByProduct'))}</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('product'))}</th><th>${esc(t('fbOpen'))}</th><th>${esc(t('fbIn'))}</th><th>${esc(t('fbOut'))}</th><th>${esc(t('fbExp'))}</th><th>${esc(t('fbClose'))}</th><th>${esc(t('fbDiff'))}</th><th>${esc(t('fbDayOut'))}</th></tr>
+        ${R.products.map(prow).join('')}</table></div>` : `<p class="sub">${esc(t('noData'))}</p>`}</section>`;
+  }
   function viewBins() {
     // v2.18.0 (Zhax, 26-11-2026): Bin | Quantidade | Tipo | Grau | Data de enchimento | Retenção; o chefe de turno grava a quantidade; total por grau
     const qtyTbl = productsCard() + `<!-- v2.17 -->` + (false ? `<section class="card"><h3>${esc(t('binQtyTitle'))}</h3><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('product'))}</th><th>kg</th><th>%</th></tr>${S.cfgP.bins.map(b => {
       const st = P.binState(b.id, S.binEvents), lv = levelOf(b.id) || {};
       return `<tr><td><b>${esc(b.id)}</b></td><td>${esc(st.productId ? C.prodName(st.productId) : t('binEmpty'))}</td><td>${isNum(lv.kg) ? fmtKg(lv.kg) : '—'}</td><td>${isNum(lv.pct) ? esc(String(lv.pct).replace('.', ',')) + ' %' : '—'}</td></tr>`; }).join('')}</table></div></section>` : '');
-    return qtyTbl + totalsCard() +   // v2.22.0: retenções no Controlo de Qualidade
+    return qtyTbl + totalsCard() + fubaCard() +   // v2.22.0: retenções no Controlo de Qualidade
       `<section class="card"><h3>${esc(t('ptab_bins'))}</h3>${S.cfgP.bins.map(b => binRow(b, BIN_ACTS_TAB)).join('')}</section>`;
   }
   // wsl (Zhax, 03-12-2026): no separador Produtos só Saída e Marcar vazia; «Zero» retirado (igual a Marcar vazia);
@@ -2331,6 +2347,7 @@ window.ProdUI = function (C) {
     if (el.dataset && el.dataset.mq) { S.mqForm = Object.assign(S.mqForm || {}, { [el.dataset.mq]: el.value }); return true; }
     if (el.dataset && el.dataset.mqb) { S.mqForm = Object.assign(S.mqForm || {}, { dmBins: [...document.querySelectorAll('[data-mqb]')].filter(x => x.checked).map(x => x.dataset.mqb) }); return true; }
     if (el.id === 'mzDay') { if (el.value) S.mzDay = el.value; keepScroll(); return true; }
+    if (el.id === 'fbDay') { if (el.value) S.fbDay = el.value; keepScroll(); return true; }
     if (el.classList && el.classList.contains('lg_proc')) { const d = el.dataset.g === 'plansifter' ? $('#lg_psecs') : $('#lg_pu_' + el.dataset.g); if (d) d.hidden = !el.checked; return true; }
     if (el.dataset && el.dataset.pq && S.pqForm) { const [id, k] = el.dataset.pq.split('|'); S.pqForm[id] = Object.assign(S.pqForm[id] || {}, { [k]: el.value }); return true; }
     if (el.dataset && el.dataset.mz && S.mzForm) { const [id, k] = el.dataset.mz.split('|'); if (k === undefined) S.mzForm[id] = el.value; else { S.mzForm.levels[id] = Object.assign(S.mzForm.levels[id] || {}, { [k]: el.value }); if (k === 'dipM') { const o = $('#mzkg_' + id); if (o) { const v = el.value; o.innerHTML = dipKgText(v, String(v).trim() ? P.dipKg(v, P.dipSpec(id, S.cfgP)) : null); } } } return true; }

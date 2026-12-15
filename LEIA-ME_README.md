@@ -1,4 +1,9 @@
-# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.32.1
+# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.33.0
+
+> **v2.33.0 — Produção → Produtos: novo cartão «Fuba que saiu das bins (por dia)»: o que saiu das bins de produto em cada dia de produção, por destino e por produto, com abertura + entrada − saída = esperado, comparado com a leitura de fecho (diferença). Sem leitura não há cálculo. Leitura das bins (mergulho) pede PIN para gravar. CQ: depois de gravar uma amostra, os campos ficam limpos para a amostra seguinte. Amostragem do milho D/M → C/M: pode marcar várias bins D/M (mistura) e regista a hora da amostragem.**
+>
+> *EN:* Production → Products: new "Fuba out of the bins (per day)" card: what left the product bins each production day, by destination and by product, with opening + in − out = expected, checked against the closing reading (difference). No reading, no calculation. Bin dip readings need a PIN to save. QC: after a sample is saved, the fields clear for the next sample. Maize sampling D/M → C/M: several D/M bins can be ticked (blend) and the sampling time is recorded.
+>
 
 > **v2.32.1 — O logout já não exige a leitura das bins D/M e C/M (lêem-se uma vez por dia, no turno da manhã); no logout só entram as leituras das balanças.**
 >
