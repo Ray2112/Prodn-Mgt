@@ -623,8 +623,7 @@ window.ProdUI = function (C) {
     const sc = P.readScales(scaleVals('los'));
     sc.bad.forEach(k => out.push(t('lmScale', { s: t('scale_' + k) })));
     if (P.runState(S.shiftLog, day, per, now() + 24 * 3600000).areas.reproc.on) { const b = P.num(($('#lo_bags') || {}).value); if (b === null || isNaN(b) || b < 0 || Math.round(b) !== b) out.push(t('lmBags')); }
-    // Zhax 15-12-2026: para fechar a reconciliação do turno, as bins D/M e C/M têm de ser lidas depois do login (separador Milho)
-    [['dm', dmIds()], ['cm', cmIds()]].forEach(([g, ids]) => { if (ids.length && !P.readingAt(S.stocks, ids, now(), li.t)) out.push(t('lmBins', { g: t('mz_' + g) })); });
+    // Zhax 15-12-2026 (10:12): as bins D/M e C/M lêem-se uma vez por dia, no turno da manhã — não seguram o logout
     if (!/^[A-Za-z0-9]{4}$/.test((($('#lo_pin') || {}).value) || '')) out.push(t('lmPin'));
     return out;
   }
