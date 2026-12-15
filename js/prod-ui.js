@@ -445,7 +445,9 @@ window.ProdUI = function (C) {
       <button class="btn small" data-pact="lgjobadd">＋ ${esc(t('sjAdd'))}</button><div id="lg_jobs">${jobChips()}</div>
       <h4>${esc(t('procTitle'))}</h4>${procPlanHtml()}
       <h4>${esc(t('runTitle'))}</h4>${runFields('lg')}
-      <h4>${esc(t('scalesStart'))}</h4>${scaleInputs('lgs')}
+      ${(() => { const pv = prevShiftOf(day, per), plo = shiftRec('logout', pv.day, pv.period), ok = plo && plo.scalesEnd && P.SCALES.some(k => isNum(plo.scalesEnd[k]));
+        // Zhax 15-12-2026: as leituras iniciais vêm do logout do turno anterior (podem ser corrigidas antes de gravar)
+        return `<h4>${esc(t('scalesStart'))}</h4>${ok ? `<p class="sub">${esc(t('scalesFromPrev', { s: t('shift_' + pv.period), d: C.fmtDT(plo.t) }))}</p>` : ''}${scaleInputs('lgs', ok ? plo.scalesEnd : null)}`; })()}
       <label class="fld">${esc(t('comments'))}<textarea rows="2" id="lg_comments"></textarea></label>
       <button class="btn primary big" data-pact="shiftlogin">${esc(t('loginBtn'))}</button></section>`;
     const loginCard = `<section class="card"><h3>${esc(t('loginTitle'))} · ${esc(C.fmtDT(li.t))}</h3>
