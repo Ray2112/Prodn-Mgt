@@ -1239,6 +1239,7 @@
     const silos = (cfgP && cfgP.grainSilos && cfgP.grainSilos.length) ? cfgP.grainSilos : GRAIN_SILOS;
     const okId = { silo: v => silos.indexOf(v) >= 0, dmBin: v => dm.indexOf(v) >= 0, cmBin: v => cm.indexOf(v) >= 0 };
     S.ids.forEach(k => { if (!okId[k](o[k])) e.push(k); });
+    if (Array.isArray(o.dmBins) && o.dmBins.some(b => !okId.dmBin(b)) && e.indexOf('dmBin') < 0) e.push('dmBin');   // mistura de bins D/M (15-12-2026)
     S.nums.forEach(k => {   // humidade obrigatória; os outros podem ficar vazios (não medidos), mas se escritos têm de ser válidos
       const raw = String(o[k] === undefined || o[k] === null ? '' : o[k]).trim();
       if (!raw) { if (k === 'moisture') e.push(k); return; }
