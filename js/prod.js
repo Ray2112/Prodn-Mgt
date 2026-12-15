@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.32.1';
+  const VERSION = '2.33.0';
   const COLOURS = ['Amarelo', 'Branco'];
   const MZ_TYPES = ['Branco', 'Amarelo', 'Mistura'];   // v2.18.0 (Zhax, 26-11-2026): tipo nas bins D/M e C/M — branco, amarelo, mistura
   const SILO_GRADES = ['G1', 'G2', 'OFF', 'PRI'];          // designações da app de Silos (REJ nunca vai a moagem)
@@ -1239,6 +1239,7 @@
     const silos = (cfgP && cfgP.grainSilos && cfgP.grainSilos.length) ? cfgP.grainSilos : GRAIN_SILOS;
     const okId = { silo: v => silos.indexOf(v) >= 0, dmBin: v => dm.indexOf(v) >= 0, cmBin: v => cm.indexOf(v) >= 0 };
     S.ids.forEach(k => { if (!okId[k](o[k])) e.push(k); });
+    if (Array.isArray(o.dmBins) && o.dmBins.some(b => !okId.dmBin(b)) && e.indexOf('dmBin') < 0) e.push('dmBin');   // mistura de bins D/M (15-12-2026)
     S.nums.forEach(k => {   // humidade obrigatória; os outros podem ficar vazios (não medidos), mas se escritos têm de ser válidos
       const raw = String(o[k] === undefined || o[k] === null ? '' : o[k]).trim();
       if (!raw) { if (k === 'moisture') e.push(k); return; }
@@ -1335,6 +1336,51 @@
     D.received = D.bins.every(x => isNum(x.received)) ? r3(D.bins.reduce((x, y) => x + y.received, 0)) : null;
     const M = one(cm, () => [sc('clean')], [sc('b1')]);
     return { dm: Object.assign(D, { clean: sc('clean'), screenings: sc('screenings') }), cm: Object.assign(M, { clean: sc('clean'), b1: sc('b1') }), final: !!lo };
+  }
+  // Zhax 15-12-2026: reconciliação diária da fuba (bins de produto) — o que saiu das bins em cada dia de produção.
+  // Janela do dia: [startMs, endMs). Por bin: abertura = leitura mais recente até ao início do dia; fecho = leitura mais recente até
+  // ao fim do dia (depois da abertura). Entrada = plano das ordens iniciadas entre as duas leituras (binPlan × real/plano quando
+  // concluída, como no nível da bin). Saída = saídas registadas (OUT) entre as leituras, por destino. Esperado = abertura + entrada −
+  // saída; diferença = fecho − esperado. "Saiu no dia" = saídas com hora dentro do dia. Sem leitura → null, nunca estimado.
+  function fubaDay(ctx) {
+    const c = ctx || {}, s0 = c.startMs, s1 = c.endMs;
+    const outsIn = (binId, a, b) => (c.binEvents || []).filter(e => e && e.type === 'OUT' && !e.voidedBy && e.binId === binId && isNum(e.kg) && e.t > a && e.t <= b);
+    const bins = (c.cfgP.bins || []).map(b => {
+      const rd = tMax => { let best = null; (c.stocks || []).forEach(s => { if (s && s.levels && s.levels[b.id] && isNum(s.levels[b.id].kg) && isNum(s.t) && s.t <= tMax && (!best || s.t > best.t)) best = s; }); return best; };
+      const A = rd(s0), B0 = rd(s1 - 1), B = B0 && (!A || B0.t > A.t) ? B0 : null;
+      const day = (c.binEvents || []).filter(e => e && e.type === 'OUT' && !e.voidedBy && e.binId === b.id && isNum(e.kg) && e.t >= s0 && e.t < s1);
+      const byDest = {}; day.forEach(e => { byDest[e.dest] = r3((byDest[e.dest] || 0) + e.kg); });
+      const st = binState(b.id, (c.binEvents || []).filter(e => e && e.t < s1));
+      const productId = (B && B.levels[b.id].productId) || (A && A.levels[b.id].productId) || st.productId || (day[0] && day[0].productId) || null;
+      let inKg = null, outKg = null, exp = null, diff = null;
+      if (A && B) {
+        inKg = 0;
+        (c.jobs || []).forEach(j => { if (j.status === 'cancelled' || !(j.startedAt > A.t && j.startedAt < B.t)) return;
+          (j.outputs || []).forEach(o => (o.binPlan || []).forEach(p => { if (p.bin === b.id && isNum(p.kg)) inKg += p.kg * jobFactor(j); })); });
+        inKg = r3(inKg);
+        const emp = (c.binEvents || []).some(e => e && e.binId === b.id && e.type === 'EMPTY' && !e.voidedBy && e.t > A.t && e.t <= B.t);
+        outKg = r3(outsIn(b.id, A.t, B.t).reduce((x, e) => x + e.kg, 0));
+        exp = emp ? null : r3(A.levels[b.id].kg + inKg - outKg);   // bin esvaziada pelo meio: sem esperado
+        diff = isNum(exp) ? r3(B.levels[b.id].kg - exp) : null;
+      }
+      return { id: b.id, productId, open: A ? r3(A.levels[b.id].kg) : null, openT: A ? A.t : null, close: B ? r3(B.levels[b.id].kg) : null, closeT: B ? B.t : null,
+        inKg, outKg, expected: exp, diff, dayOutKg: r3(day.reduce((x, e) => x + e.kg, 0)), dayOutN: day.length, byDest };
+    });
+    const prods = {};
+    bins.filter(x => x.productId || x.dayOutN || isNum(x.open) || isNum(x.close)).forEach(x => {
+      const k = x.productId || '?', P0 = prods[k] = prods[k] || { productId: x.productId, bins: [], rows: [] };
+      P0.bins.push(x.id); P0.rows.push(x);
+    });
+    const sum = (rows, f) => rows.every(r => isNum(r[f])) ? r3(rows.reduce((a, r) => a + r[f], 0)) : null;
+    const products = Object.keys(prods).sort().map(k => {
+      const R = prods[k].rows, byDest = {};
+      R.forEach(r => Object.keys(r.byDest).forEach(d => { byDest[d] = r3((byDest[d] || 0) + r.byDest[d]); }));
+      const expd = sum(R, 'expected'), cl = sum(R, 'close');
+      return { productId: prods[k].productId, bins: prods[k].bins, open: sum(R, 'open'), inKg: sum(R, 'inKg'), outKg: sum(R, 'outKg'), expected: expd, close: cl,
+        diff: isNum(expd) && isNum(cl) ? r3(cl - expd) : null, dayOutKg: r3(R.reduce((a, r) => a + r.dayOutKg, 0)), byDest, missing: R.filter(r => !isNum(r.expected)).map(r => r.id) };
+    });
+    const byDest = {}; bins.forEach(r => Object.keys(r.byDest).forEach(d => { byDest[d] = r3((byDest[d] || 0) + r.byDest[d]); }));
+    return { day: c.day || null, startMs: s0, endMs: s1, bins, products, dayOutKg: r3(bins.reduce((a, r) => a + r.dayOutKg, 0)), byDest };
   }
   // Totais por tipo (cor) e grau, da leitura mais recente de cada bin no dia
   function maizeByGrade(stocks, day, ids) {
@@ -1505,7 +1551,7 @@
     });
     return { from: days[0], to: days[days.length - 1], rows, targetKg: sum('targetKg'), b1Kg: sum('b1Kg'), pct, pctDays: both.length, downtimeMin, byCat, byOee };
   }
-  const api = { shiftReconcile, readingAt, measureStats, weekDays, weekSummary, B1_TARGET_DEFAULT, b1Target, MZQC_LIMITS_DEFAULT, MZQC_LIM_KEYS, maizeQcLimits, maizeQcDecide, PNEU_SECTIONS_DEFAULT, pneuSections, MZQC_STAGES, validateMaizeQc, maizeQcDay, validateReprocStart, DIP_CM, dipSpec, reconcile, maizeByGrade, groupReading, dayBefore, RUN_AREAS, shiftTimeMs, runState, PROC_GROUPS, PROC_TASK_CODES, PROC_MAINT_DEFAULT, expandSections, procMaintCfg, validateProcMaint, procLast, readPct, HOLD_KINDS, holdableBins, binHolds, validateHold, readBinKg, productTotals, scaleNum, fmtScale, SHIFT_JOBS, CONTINUOUS_FEED, AUTO_FEED_FROM, autoFeedFromMs, gmEvMs, parseSilosStatus, grainMgtMoves, SCALES, SCALE_SCADA, STOP_CATS, STOP_ACTS, STOP_PREFIX, codeInCat, MZ_TYPES, codesForCat, validateStop, readScales, shiftScaleKg, dayPlan, achievedPct, DIP, dipKg, SOFT, soften, OUT_DESTS, validateDispatch, STOCK_KINDS, stockBins, validateBinStock, lastStock, binLevel, stockDone, SR_KINDS, SR_POINTS, effectiveReadings, validateShiftReading, shiftTotals, planQueue, planFeed, buildBinsStatus, BINS_STATUS_SCHEMA, VERSION, COLOURS, SILO_GRADES, GRAIN_SILOS, DEFAULT_DIRTY_BINS, DEFAULT_TEMPERED_BINS, MASTER_SOURCE, dirtyBinState, validateTransfer, crewLeader, leaderNames, transferredAfter, parseSiloList, nonCanonical, DOWNTIME_CODES, DOWNTIME_SOURCE, TIER3, OEE_TREAT, OEE_KEY, mergeCodes, migrateUnits, defaultCodes, findCode, validateCodes, ACT_TYPES, JOB_STATUS, DEFAULT_BINS, BIN_SOURCE,
+  const api = { fubaDay, shiftReconcile, readingAt, measureStats, weekDays, weekSummary, B1_TARGET_DEFAULT, b1Target, MZQC_LIMITS_DEFAULT, MZQC_LIM_KEYS, maizeQcLimits, maizeQcDecide, PNEU_SECTIONS_DEFAULT, pneuSections, MZQC_STAGES, validateMaizeQc, maizeQcDay, validateReprocStart, DIP_CM, dipSpec, reconcile, maizeByGrade, groupReading, dayBefore, RUN_AREAS, shiftTimeMs, runState, PROC_GROUPS, PROC_TASK_CODES, PROC_MAINT_DEFAULT, expandSections, procMaintCfg, validateProcMaint, procLast, readPct, HOLD_KINDS, holdableBins, binHolds, validateHold, readBinKg, productTotals, scaleNum, fmtScale, SHIFT_JOBS, CONTINUOUS_FEED, AUTO_FEED_FROM, autoFeedFromMs, gmEvMs, parseSilosStatus, grainMgtMoves, SCALES, SCALE_SCADA, STOP_CATS, STOP_ACTS, STOP_PREFIX, codeInCat, MZ_TYPES, codesForCat, validateStop, readScales, shiftScaleKg, dayPlan, achievedPct, DIP, dipKg, SOFT, soften, OUT_DESTS, validateDispatch, STOCK_KINDS, stockBins, validateBinStock, lastStock, binLevel, stockDone, SR_KINDS, SR_POINTS, effectiveReadings, validateShiftReading, shiftTotals, planQueue, planFeed, buildBinsStatus, BINS_STATUS_SCHEMA, VERSION, COLOURS, SILO_GRADES, GRAIN_SILOS, DEFAULT_DIRTY_BINS, DEFAULT_TEMPERED_BINS, MASTER_SOURCE, dirtyBinState, validateTransfer, crewLeader, leaderNames, transferredAfter, parseSiloList, nonCanonical, DOWNTIME_CODES, DOWNTIME_SOURCE, TIER3, OEE_TREAT, OEE_KEY, mergeCodes, migrateUnits, defaultCodes, findCode, validateCodes, ACT_TYPES, JOB_STATUS, DEFAULT_BINS, BIN_SOURCE,
     defaultProdConfig, addFinishedBins, num, waterFor, waterRate, defaultFeedKgh, feedKghOf, siloKg, snapshotFromSilosBackup,
     availableKg, allocate, jobOutputs, jobProducts, recipeSet, OLD_DOWNTIME_SOURCES, dampenerMax, recipeFit, binState, binCheck, validateJob, readingCalc, needsShiftReading, parseBins, binsText,
     validateProdConfig, prodConfigDiff, effectiveLog, validateIssue, validateActivity, reprocMins, reprocPct, REPROC_BAGS_PER_HOUR, shiftSummary, uid, validProdBackup };

@@ -387,6 +387,7 @@ window.ProdUI = function (C) {
       ${todays ? `<p class="sub">${esc(t('dipDone', { h: C.fmtDT(todays.t), by: todays.by }))}: ${P.DIP.bins.map(b => todays.levels[b] ? esc(b) + ' ' + fmtKg(todays.levels[b].kg) + ' kg' : '').filter(Boolean).join(' · ')}</p>` : `<div class="banner b-warn">${esc(t('dipMissing'))}</div>`}
       <div class="tablewrap"><table class="tbl"><tr><th></th><th>${esc(t('dipD'))}</th><th>kg</th></tr>${P.DIP.bins.map(b => `<tr><td><b>${esc(b)}</b></td><td><input inputmode="decimal" id="dip_${b}" data-dip="${b}"></td><td id="dipv_${b}">${esc(t('dipHint'))}</td></tr>`).join('')}</table></div>
       ${shiftLeader() ? `<input type="hidden" id="dip_by" value="${esc(shiftLeader())}">` : `<label class="fld req">${esc(t('name'))}<input id="dip_by" value="${esc(S.operator)}"></label>`}
+      ${C.pinFld('dip_pin')}
       <button class="btn primary" data-pact="savedips">${esc(t('dipSave'))}</button></section>`;
   }
   async function saveDips() {
@@ -394,8 +395,10 @@ window.ProdUI = function (C) {
     const by = (($('#dip_by') || {}).value || '').trim();
     const r = P.validateBinStock({ levels, by }, S.cfgP, { binEvents: S.binEvents, jobs: S.jobs });
     if (r.errors.length) return C.toast(r.errors.map(e => t('je_' + e.code, { bin: e.bin, max: e.max || '' })).join(' · '));
+    // Zhax 15-12-2026: quantidades das bins só gravam com PIN
+    const w = await whoP('dip_pin'); if (!w) return;
     const tms = now();
-    try { await DB.add('binStock', Object.assign(base(tms), { kind: 'stock', t: tms, levels: r.values, by, scope: 'dips', warnings: r.warnings.map(w => w.code + ':' + w.bin) })); }
+    try { await DB.add('binStock', Object.assign(base(tms), { kind: 'stock', t: tms, levels: r.values, by, byRole: w.role, pinBy: w.title, scope: 'dips', warnings: r.warnings.map(w => w.code + ':' + w.bin) })); }
     catch (e) { return C.toast(t('saveFailed')); }
     S.operator = by; await DB.setConfig('operator', S.operator);
     await reload(); C.toast(t('dipSaved')); keepScroll();
@@ -993,7 +996,7 @@ window.ProdUI = function (C) {
     const tables = Object.keys(P.MZQC_STAGES).filter(s => Q[s].rows.length).map(s => { const X = P.MZQC_STAGES[s], cols = X.ids.concat(X.nums, X.flags);
       return `<h4>${esc(t('mqs_' + s))} (${Q[s].rows.length})</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('time'))}</th>${cols.map(k => `<th>${esc(t('mq_' + k))}</th>`).join('')}${s === 'cm_b1' ? `<th>${esc(t('mqDev'))}</th>` : ''}<th>${esc(t('mqDecision'))}</th><th>${esc(t('holdCol'))}</th></tr>
         ${Q[s].rows.map(r => { const D = P.maizeQcDecide(r, S.cfgP), fc = k => { const x = D.fails.find(f => f.param === k); return x ? dcls(x.decision) : ''; };
-          return `<tr><td>${esc(C.fmtTime(r.t))}</td>${cols.map(k => `<td class="${fc(k)}">${X.nums.indexOf(k) >= 0 ? esc(fmt(r[k])) : X.flags.indexOf(k) >= 0 ? esc(r[k] ? t(r[k]) : '—') : esc(r[k] || '—')}</td>`).join('')}
+          return `<tr><td>${esc(C.fmtTime(r.t))}</td>${cols.map(k => `<td class="${fc(k)}">${X.nums.indexOf(k) >= 0 ? esc(fmt(r[k])) : X.flags.indexOf(k) >= 0 ? esc(r[k] ? t(r[k]) : '—') : esc(k === 'dmBin' && (r.dmBins || []).length > 1 ? r.dmBins.join(' + ') : (r[k] || '—'))}</td>`).join('')}
             ${s === 'cm_b1' ? `<td>${D.target ? esc((D.target.dev > 0 ? '+' : '') + C.fmtNum(D.target.dev)) : '—'}</td>` : ''}<td><span class="chip ${dcls(D.decision)}">${esc(t('mqd_' + D.decision))}</span></td><td>${mqHoldCell(r, D, s)}</td></tr>`; }).join('')}
         <tr><td><b>${esc(t('mqAvg'))}</b></td>${cols.map(k => `<td><b>${X.nums.indexOf(k) >= 0 ? esc(fmt(Q[s].avg[k])) : ''}</b></td>`).join('')}${s === 'cm_b1' ? '<td></td>' : ''}<td></td><td></td></tr></table></div>`; }).join('');
     const limTxt = k => { const m = LIM[st][k]; if (!m) return ''; const p = []; if (isNum(m.warnLo)) p.push('⚠ < ' + C.fmtNum(m.warnLo)); if (isNum(m.warnHi)) p.push('⚠ > ' + C.fmtNum(m.warnHi)); if (isNum(m.rejLo)) p.push('✖ < ' + C.fmtNum(m.rejLo)); if (isNum(m.rejHi)) p.push('✖ > ' + C.fmtNum(m.rejHi)); return p.join(' · '); };
@@ -1004,7 +1007,9 @@ window.ProdUI = function (C) {
     const hf = S.holdForm && S.holdForm.mq ? `<div class="banner b-reject"><b>${esc(t(S.holdForm.release ? 'holdReleaseBtn' : 'holdBtn'))}: ${esc(S.holdForm.binId)}</b></div>` + holdFormHtml(S.holdForm) : '';
     return `<section class="card"><h3>${esc(t('mqTitle'))}</h3>${ncBanner}${hf}
       <div class="seg mode">${Object.keys(P.MZQC_STAGES).map(s => `<button data-pact="mqstage" data-v="${s}" class="${s === st ? 'on ok' : ''}">${esc(t('mqs_' + s))}</button>`).join('')}</div>
-      <div class="grid2">${D.ids.map(sel).join('')}${D.nums.map(numF).join('')}${D.flags.map(flag).join('')}</div>
+      <label class="fld req">${esc(t('mqTime'))}<input type="datetime-local" data-mq="time" value="${esc(f.time || C.localInput(now()))}"></label>
+      ${st === 'dm_cm' ? `<div class="sub req">${esc(t('mqBlend'))}</div><div class="chips">${dm.map(b => `<label class="check"><input type="checkbox" data-mqb="${esc(b)}" ${(f.dmBins || []).indexOf(b) >= 0 ? 'checked' : ''}> ${esc(b)}</label>`).join(' ')}</div><p class="sub">${esc(t('mqBlendHelp'))}</p>` : ''}
+      <div class="grid2">${D.ids.filter(k => !(st === 'dm_cm' && k === 'dmBin')).map(sel).join('')}${D.nums.map(numF).join('')}${D.flags.map(flag).join('')}</div>
       ${limNote}${tgNote}${C.pinFld('mq_pin')}
       <button class="btn primary" data-pact="mqsave">${esc(t('mqSave'))}</button>
       <h3>${esc(t('mqToday'))} · ${esc(day)}</h3>${tables || '<p class="sub">—</p>'}</section>`;
@@ -1023,10 +1028,17 @@ window.ProdUI = function (C) {
     const st = S.mqStage && P.MZQC_STAGES[S.mqStage] ? S.mqStage : 'silo_dm', D = P.MZQC_STAGES[st];
     document.querySelectorAll('[data-mq]').forEach(el => { S.mqForm = Object.assign(S.mqForm || {}, { [el.dataset.mq]: el.value }); });   // lê o ecrã (o «change» pode não ter disparado)
     const f = Object.assign({ stage: st }, S.mqForm || {});
-    const e = P.validateMaizeQc(f, S.cfgP); if (e.length) return C.toast(t('fixInvalid') + ': ' + e.map(k => t('mq_' + k)).join(', '));
+    // Zhax 15-12-2026: D/M → C/M pode ser uma mistura de várias bins D/M (a amostra é da mistura); dmBin = a primeira
+    if (st === 'dm_cm') { f.dmBins = [...document.querySelectorAll('[data-mqb]')].filter(x => x.checked).map(x => x.dataset.mqb); f.dmBin = f.dmBins[0] || ''; }
+    const e = P.validateMaizeQc(f, S.cfgP); if (e.length) return C.toast(t('fixInvalid') + ': ' + e.map(k => t(k === 'dmBin' && st === 'dm_cm' ? 'mqBlend' : 'mq_' + k)).join(', '));
+    // Zhax 15-12-2026: hora da amostragem (pode ser antes da gravação; não no futuro nem com mais de 7 dias)
+    const ts = Date.parse(f.time || ''), sampleT = isFinite(ts) ? ts : now();
+    if (sampleT > now() + 5 * 60000) return C.toast(t('futureTime'));
+    if (sampleT < now() - L.MAX_BACK_DAYS * 24 * 3600000) return C.toast(t('tooOld'));
     const w = await whoP('mq_pin'); if (!w) return;
-    const tms = now(), rec = Object.assign(base(tms), { kind: 'maizeQc', t: tms, stage: st, by: w.title, byRole: w.role });
+    const tms = sampleT, rec = Object.assign(base(tms), { kind: 'maizeQc', t: tms, savedAt: now(), stage: st, by: w.title, byRole: w.role });
     D.ids.forEach(k => { rec[k] = f[k]; });
+    if (st === 'dm_cm') rec.dmBins = f.dmBins;
     D.nums.forEach(k => { const raw = String(f[k] || '').trim(); rec[k] = raw ? P.num(raw) : null; });
     D.flags.forEach(k => { rec[k] = f[k] || null; });
     const dec = P.maizeQcDecide(rec, S.cfgP); rec.decision = dec.decision; rec.fails = dec.fails;
@@ -1821,12 +1833,28 @@ window.ProdUI = function (C) {
     S.holdForm = null; await reload(); C.toast(t(f.release ? 'holdReleased' : 'holdSaved', { b: b.id })); keepScroll();
   }
   function holdIssues() { const H = holds(); return Object.keys(H).map(id => t('holdIssue', { b: id, r: H[id].reason })); }
+  // Zhax 15-12-2026: reconciliação diária da fuba que saiu das bins de produto (abertura + entrada − saída = esperado; fecho; diferença)
+  function fubaCard() {
+    const day = S.fbDay || L.prodDay(now()), [s0, s1] = L.prodDayRange(day);
+    const R = P.fubaDay({ cfgP: S.cfgP, stocks: S.stocks, jobs: S.jobs, binEvents: S.binEvents, startMs: s0, endMs: s1, day });
+    const kg = v => isNum(v) ? fmtKg(v) : '—', sg = v => isNum(v) ? (v > 0 ? '+' : '') + fmtKg(v) : '—';
+    const dl = d => t('dest_' + d) === 'dest_' + d ? d : t('dest_' + d);
+    const dests = Object.keys(R.byDest);
+    const prow = p => `<tr><td>${esc(p.productId ? C.prodName(p.productId) : '—')}<br><small>${esc(p.bins.join(', '))}</small></td><td>${kg(p.open)}</td><td>${kg(p.inKg)}</td><td>${kg(p.outKg)}</td><td>${kg(p.expected)}</td><td>${kg(p.close)}</td><td>${sg(p.diff)}</td><td><b>${kg(p.dayOutKg)}</b></td></tr>`
+      + (p.missing.length ? `<tr><td colspan="8"><small>${esc(t('fbNoRead', { b: p.missing.join(', ') }))}</small></td></tr>` : '');
+    return `<section class="card"><h3>${esc(t('fbTitle'))}</h3><label class="fld">${esc(t('prodDay'))}<input type="date" id="fbDay" value="${esc(day)}"></label>
+      <p class="sub">${esc(t('fbNote'))}</p>
+      <div class="kpis k2"><div><b>${kg(R.dayOutKg)}</b><span>${esc(t('fbDayOut'))} (kg)</span></div><div><b>${R.bins.reduce((a, b) => a + b.dayOutN, 0)}</b><span>${esc(t('fbOutN'))}</span></div></div>
+      ${dests.length ? `<h4>${esc(t('fbByDest'))}</h4><div class="tablewrap"><table class="tbl">${dests.map(d => `<tr><td>${esc(dl(d))}</td><td>${kg(R.byDest[d])} kg</td></tr>`).join('')}</table></div>` : ''}
+      ${R.products.length ? `<h4>${esc(t('fbByProduct'))}</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('product'))}</th><th>${esc(t('fbOpen'))}</th><th>${esc(t('fbIn'))}</th><th>${esc(t('fbOut'))}</th><th>${esc(t('fbExp'))}</th><th>${esc(t('fbClose'))}</th><th>${esc(t('fbDiff'))}</th><th>${esc(t('fbDayOut'))}</th></tr>
+        ${R.products.map(prow).join('')}</table></div>` : `<p class="sub">${esc(t('noData'))}</p>`}</section>`;
+  }
   function viewBins() {
     // v2.18.0 (Zhax, 26-11-2026): Bin | Quantidade | Tipo | Grau | Data de enchimento | Retenção; o chefe de turno grava a quantidade; total por grau
     const qtyTbl = productsCard() + `<!-- v2.17 -->` + (false ? `<section class="card"><h3>${esc(t('binQtyTitle'))}</h3><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('product'))}</th><th>kg</th><th>%</th></tr>${S.cfgP.bins.map(b => {
       const st = P.binState(b.id, S.binEvents), lv = levelOf(b.id) || {};
       return `<tr><td><b>${esc(b.id)}</b></td><td>${esc(st.productId ? C.prodName(st.productId) : t('binEmpty'))}</td><td>${isNum(lv.kg) ? fmtKg(lv.kg) : '—'}</td><td>${isNum(lv.pct) ? esc(String(lv.pct).replace('.', ',')) + ' %' : '—'}</td></tr>`; }).join('')}</table></div></section>` : '');
-    return qtyTbl + totalsCard() +   // v2.22.0: retenções no Controlo de Qualidade
+    return qtyTbl + totalsCard() + fubaCard() +   // v2.22.0: retenções no Controlo de Qualidade
       `<section class="card"><h3>${esc(t('ptab_bins'))}</h3>${S.cfgP.bins.map(b => binRow(b, BIN_ACTS_TAB)).join('')}</section>`;
   }
   // wsl (Zhax, 03-12-2026): no separador Produtos só Saída e Marcar vazia; «Zero» retirado (igual a Marcar vazia);
@@ -2317,7 +2345,9 @@ window.ProdUI = function (C) {
     if (el.id === 'st_start' || el.id === 'st_end') { stopDur(); return true; }
     if (el.dataset && el.dataset.runsel) { const [p, ar] = el.dataset.runsel.split('|'); const b = $('#' + p + '_box_' + ar); if (b && p !== 'rc') b.hidden = el.value !== '1'; return true; }
     if (el.dataset && el.dataset.mq) { S.mqForm = Object.assign(S.mqForm || {}, { [el.dataset.mq]: el.value }); return true; }
+    if (el.dataset && el.dataset.mqb) { S.mqForm = Object.assign(S.mqForm || {}, { dmBins: [...document.querySelectorAll('[data-mqb]')].filter(x => x.checked).map(x => x.dataset.mqb) }); return true; }
     if (el.id === 'mzDay') { if (el.value) S.mzDay = el.value; keepScroll(); return true; }
+    if (el.id === 'fbDay') { if (el.value) S.fbDay = el.value; keepScroll(); return true; }
     if (el.classList && el.classList.contains('lg_proc')) { const d = el.dataset.g === 'plansifter' ? $('#lg_psecs') : $('#lg_pu_' + el.dataset.g); if (d) d.hidden = !el.checked; return true; }
     if (el.dataset && el.dataset.pq && S.pqForm) { const [id, k] = el.dataset.pq.split('|'); S.pqForm[id] = Object.assign(S.pqForm[id] || {}, { [k]: el.value }); return true; }
     if (el.dataset && el.dataset.mz && S.mzForm) { const [id, k] = el.dataset.mz.split('|'); if (k === undefined) S.mzForm[id] = el.value; else { S.mzForm.levels[id] = Object.assign(S.mzForm.levels[id] || {}, { [k]: el.value }); if (k === 'dipM') { const o = $('#mzkg_' + id); if (o) { const v = el.value; o.innerHTML = dipKgText(v, String(v).trim() ? P.dipKg(v, P.dipSpec(id, S.cfgP)) : null); } } } return true; }
