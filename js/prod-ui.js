@@ -1140,10 +1140,9 @@ window.ProdUI = function (C) {
   }
   function viewJobs() {
     const running = (S.jobs || []).filter(j => j.status === 'running').sort((a, b) => a.lineId < b.lineId ? -1 : 1);
-    // Zhax 16-12-2026: as ordens fechadas no turno escolhido (antes só a última fechada); sem nenhuma, a última fechada neste telemóvel
-    const sel = shiftSel(), shr = shiftRange(sel.day, sel.period), done = (S.jobs || []).filter(j => j.status !== 'running' && isNum(j.closedAt)).sort((a, b) => b.closedAt - a.closedAt);
-    const inShift = done.filter(j => j.closedAt >= shr[0] && j.closedAt < shr[1]), closed = inShift.length ? inShift : done.slice(0, 1);
-    const closedNote = inShift.length ? '' : `<p class="sub">${esc(t(done.length ? 'jobsClosedLast' : 'jobsClosedNone'))}</p>`;
+    // Zhax 16-12-2026: ordens fechadas = corridas concluídas (a fábrica parou), com os números dessa corrida; não depende do turno
+    const sel = shiftSel(), closed = (S.jobs || []).filter(j => j.status === 'done' && isNum(j.closedAt)).sort((a, b) => b.closedAt - a.closedAt).slice(0, 10);
+    const closedNote = closed.length ? '' : `<p class="sub">${esc(t('jobsClosedNone'))}</p>`;
     const rs0 = P.runState(S.shiftLog, sel.day, sel.period, now() + 24 * 3600000), rp = rs0.areas.reproc, cl = rs0.areas.cleaning;
     const clLine = cl.on ? `<div class="hold job"><b>${esc(t('clOn', { h: C.fmtTime(cl.at) }))}</b>${cl.comment ? `<div><small>${esc(cl.comment)}</small></div>` : ''}</div>` : '';
     const rpLine = rp.on ? `<div class="hold job"><b>${esc(t('rpOn', { h: C.fmtTime(rp.at) }))}</b>${rp.reprocStart ? `<div><small>${esc(t('rpBags'))}: ${esc(String(rp.bagsAvail))} · ${esc(t('rpSection'))}: ${esc(rp.pneuSection || '—')}</small></div>` : ''}</div>` : '';
@@ -1151,7 +1150,7 @@ window.ProdUI = function (C) {
         ${rp.on ? '' : `<button class="btn big" data-pact="rpnew">＋ ${esc(t('rpStartBtn'))}</button>`}
         <button class="btn big" data-pact="${cl.on ? 'clstop' : 'clnew'}">${cl.on ? '■ ' + esc(t('clStopBtn')) : '＋ ' + esc(t('clStartBtn'))}</button></section>`) +
       `<section class="card"><h3>${esc(t('jobsRunning'))}</h3>${rpLine}${clLine}${running.length ? running.map(jobCard).join('') : rpLine || clLine ? '' : `<p class="sub">${esc(t('noJobs'))}</p>`}</section>
-      <section class="card"><h3>${esc(t('jobsClosed'))} · ${esc(sel.day)} ${esc(t('shift_' + sel.period))}</h3>${closedNote}${closed.map(jobCard).join('')}</section>`;
+      <section class="card"><h3>${esc(t('jobsClosed'))}</h3>${closedNote}${closed.map(jobCard).join('')}</section>`;
   }
   function allocText(alloc) { return (alloc || []).map(a => esc(a.bin || a.silo) + ' ' + fmtKg(a.kg) + ' kg' + (isNum(a.pct) ? ' (' + esc(C.fmtNum(a.pct)) + ' %)' : '')).join(isNum((alloc || [])[0] && alloc[0].pct) ? ' + ' : ' → '); }
   function jobCard(j) {
@@ -1161,6 +1160,7 @@ window.ProdUI = function (C) {
     return `<div class="hold job">
       <div class="row between"><b>${esc(C.lineName(j.lineId))} · ${esc(prodNames(j))}</b><span class="status ${STATUS_CLS[st]}">${esc(t('js_' + st))}</span></div>
       <small>${esc(t('startedBy', { d: C.fmtDT(j.startedAt), by: j.leader, crew: j.crew || '—' }))}${j.closedAt ? ' · ' + esc(t('closedBy', { d: C.fmtDT(j.closedAt), by: j.closedBy })) : ''}</small>
+      ${runSummary(j)}
       <div class="kv"><span>${esc(t('grainToMill'))}</span><b>${fmtKg(j.grainKg)} kg</b></div>
       <div class="kv"><span>${esc(t('fromBins'))}${j.mode === 'blend' ? ' · ' + esc(t('mode_blend')) : ''}</span><b>${allocText(j.alloc)}</b></div>
       ${j.sourceComps ? `<div><small>${esc(Object.keys(j.sourceComps).map(k => k + ': ' + compText(j.sourceComps[k])).join(' · '))}</small></div>` : ''}
@@ -1191,6 +1191,18 @@ window.ProdUI = function (C) {
     </div>`;
   }
   // Humidade do milho por turno: histórico + registo do turno actual
+  // Números da corrida concluída (Zhax 16-12-2026): duração, grão planeado e real, produto esperado, bins no fecho
+  function runSummary(j) {
+    if (j.status !== 'done' || !isNum(j.startedAt) || !isNum(j.closedAt)) return '';
+    const min = Math.max(0, Math.round((j.closedAt - j.startedAt) / 60000)), dur = Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0') + ' min';
+    const outs = P.jobOutputs(j), exp = outs.reduce((a, o) => a + (isNum(o.expectedKg) ? o.expectedKg : 0), 0), f = isNum(j.actualKg) && isNum(j.grainKg) && j.grainKg > 0 ? j.actualKg / j.grainKg : null;
+    const end = j.binKgEnd && Object.keys(j.binKgEnd).length ? Object.keys(j.binKgEnd).map(b => esc(b) + ' ' + fmtKg(j.binKgEnd[b]) + ' kg').join(' · ') : '';
+    return `<div class="dec d-record"><b>${esc(t('jcRun'))}</b>
+      <div class="kv"><span>${esc(C.fmtDT(j.startedAt))} → ${esc(C.fmtDT(j.closedAt))}</span><b>${esc(dur)}</b></div>
+      <div class="kv"><span>${esc(t('jcGrain'))}</span><b>${isNum(j.actualKg) ? fmtKg(j.actualKg) + ' kg' : '—'} / ${fmtKg(j.grainKg)} kg</b></div>
+      ${exp ? `<div class="kv"><span>${esc(t('jcProduct'))}</span><b>${fmtKg(f === null ? exp : exp * f)} kg</b></div>` : ''}
+      ${end ? `<div class="kv"><span>${esc(t('binKgEnd'))}</span><b>${end}</b></div>` : ''}</div>`;
+  }
   function readingsBlock(j) {
     const rs = (j.readings || []).slice().sort((a, b) => a.t - b.t);
     const need = P.needsShiftReading(j, L.shiftOf(now()).start);
