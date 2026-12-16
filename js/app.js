@@ -128,8 +128,8 @@
     return { err: PIN_ROLES.some(k => S.rolePins[k]) ? pinMsg({ left: 5 - S.pinLock.fails, locked: S.pinLock.until > now ? 5 : 0 }) : t('pinNotSet') };
   }
   // ----- sessão (Início): login com PIN; as secções da função ficam activas, as outras só leitura -----
-  // Termina ao fim de 30 min sem uso ou na mudança de turno. Fica só neste telemóvel (localStorage).
-  const SESSION_IDLE = 30 * 60000, SESSION_KEY = 'fmo.prodn.session';
+  // Termina ao fim de 5 min sem uso (Zhax 16-12-2026; antes 30 min) ou na mudança de turno. Fica só neste telemóvel (localStorage).
+  const SESSION_IDLE = 5 * 60000, SESSION_KEY = 'fmo.prodn.session';
   const ROLE_GROUPS = { mgmt: ['pm', 'head', 'chief'], sup: ['sup'], leader: LEAD_ROLES, maint: MLEAD_ROLES, qc: QC_ROLES, fssc: FSSC_ROLES, admin: ADMIN_ROLES };
   const VIEW_SCOPE = { prod: 'prod', sample: 'sample', maint: 'maint', fssc: 'fssc' };
   const shiftKey = ms => { const sh = L.shiftOf(ms); return sh.day + '/' + sh.period; };
@@ -141,6 +141,9 @@
     return !!S.session;
   }
   function touchSession() { if (S.session) { S.session.last = Date.now(); saveSession(); } }
+  // Zhax 16-12-2026: escrever também conta como uso; ao fim de 5 min sem uso o ecrã volta a pedir o login
+  document.addEventListener('input', function () { if (S.session && sessionOk()) touchSession(); });
+  setInterval(function () { if (S.session && !sessionOk()) render(); }, 20000);
   const noPins = () => !PIN_ROLES.some(k => S.rolePins[k]);
   // pode alterar a secção? Sem nenhum PIN definido (telemóvel novo) tudo fica activo para se criarem os PIN
   function canEdit(view) {
@@ -633,7 +636,7 @@
   // amostra manual (mesmos limites, retenções e alertas), com a origem e o texto original. Humidade do milho vai
   // para a ordem em curso na linha à hora da mensagem; sem ordem, não é gravada.
   function waState() {
-    if (!S.wa) S.wa = { text: '', lineId: (S.cfg.lines[0] && S.cfg.lines[0].id) || '', day: L.prodDay(Date.now()), operator: S.operator, rows: null };
+    if (!S.wa) { const lid = (S.cfg.lines[0] && S.cfg.lines[0].id) || ''; S.wa = { text: '', lineId: lid, day: L.prodDay(Date.now()), operator: S.operator, rows: null, binIds: shiftBins(lid) }; }
     return S.wa;
   }
   const jobAt = (lineId, tms) => (S.jobs || []).find(j => j.lineId === lineId && j.startedAt <= tms && (j.closedAt || Infinity) >= tms && j.status !== 'cancelled');
@@ -680,16 +683,20 @@
         <label class="fld">${esc(t('line'))}<select id="waLine">${S.cfg.lines.map(l => `<option value="${esc(l.id)}" ${l.id === w.lineId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
         <label class="fld">${esc(t('prodDay'))}<input type="date" id="waDay" value="${esc(w.day)}"></label>
         ${pinFld('waPin')}</div>
+      <div class="fld req"><span>${esc(t('destBins'))}</span><div class="row">${(w.binIds || []).map(b => `<span class="chip">${esc(b)} <button class="btn ghost small" data-wabinrm="${esc(b)}" aria-label="x">✕</button></span>`).join(' ') || '—'}</div>
+        <select id="wabinAdd"><option value="">${esc(t('addBin'))}</option>${PU.productBinIds().filter(x => (w.binIds || []).indexOf(x) < 0).map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select></div>
       <label class="fld">${esc(t('waPasteHere'))}<textarea id="waText" rows="10">${esc(w.text)}</textarea></label>
       <button class="btn primary" id="waParse">${esc(t('waAnalyse'))}</button> <button class="btn ghost" data-nav="sample">${esc(t('cancel'))}</button></section>
       ${w.rows ? `<section class="card"><h3>${esc(t('waPreview'))}</h3>${rows.map(rowHtml).join('') || `<p class="sub">${esc(t('waNothing'))}</p>`}
-        ${okN ? `<button class="btn primary big" id="waImport">${esc(t('waImportN', { n: okN }))}</button>` : ''}</section>` : ''}`;
+        ${okN ? `<button class="btn primary big" id="waImport" data-wsave>${esc(t('waImportN', { n: okN }))}</button>` : ''}</section>` : ''}`;
   }
   async function waImport() {
     const w = waState();
     const w0 = await who(($('#waPin') || {}).value, null, 'sample'); if (w0.err) return toast(w0.err); w.operator = w0.title;
     waAnalyse();                                         // revalida com os dados actuais (evita duplicados)
     const ok = w.rows.filter(r => r.ok);
+    const bins = (w.binIds || []).filter(Boolean);   // Zhax 16-12-2026: bins das amostras coladas do WhatsApp
+    if (ok.some(r => r.kind === 'sample') && !bins.length) return toast(t('fillFields') + ': ' + t('destBins'));
     let nS = 0, nM = 0, lastBad = null;
     for (const r of ok) {
       const m = r.msg;
@@ -701,7 +708,8 @@
             prodDay: L.prodDay(tms), operator: String(w.operator).trim(), values: ev.values, physical: ev.physical,
             results: ev.results, decision: ev.decision, failures: ev.failures, notes: '',
             limits: JSON.parse(JSON.stringify(prod.limits)), millType: S.cfg.millType, limitsVersion: S.cfg.limitsVersion || null,
-            source: 'whatsapp', sourceText: m.raw, instrument: m.equipment || null, sourceSender: m.header ? m.header.sender : null
+            source: 'whatsapp', sourceText: m.raw, instrument: m.equipment || null, sourceSender: m.header ? m.header.sender : null,
+            binId: bins[0], binIds: bins
           };
           const existing = openHold(w.lineId);
           const holdFn = s => existing ? [L.holdAfterSample(existing, s)] : [];   // v2.6.0: sem novas retenções
@@ -1219,8 +1227,10 @@
 
   // ---------- eventos ----------
   document.addEventListener('click', async e => {
-    if (sessionOk()) touchSession();   // 30 min sem uso → fim da sessão
+    if (sessionOk()) touchSession();   // 5 min sem uso → fim da sessão
     const rmb = e.target.closest('[data-fbinrm]');
+    const wrm = e.target.closest('[data-wabinrm]');
+    if (wrm && S.wa) { S.wa.binIds = (S.wa.binIds || []).filter(b => b !== wrm.dataset.wabinrm); render(); return; }
     if (rmb && S.form) { S.form.binIds = (S.form.binIds || []).filter(b => b !== rmb.dataset.fbinrm); render(); return; }
     const pel = e.target.closest(PU.CLICK_SEL);
     if (pel) return PU.onClick(pel);
@@ -1274,6 +1284,7 @@
     if (PU.onChange(el)) return;
     if (el.id === 'waLine' || el.id === 'waDay') { const w = waState(); if (el.id === 'waLine') w.lineId = el.value; else if (el.value) w.day = el.value; if (w.rows) waAnalyse(); render(); return; }
     if (el.id === 'f_fcol') { S.form.fubaType = el.value; return; }
+    if (el.id === 'wabinAdd') { const w = waState(); if (el.value && w.binIds.indexOf(el.value) < 0) w.binIds.push(el.value); render(); return; }
     if (el.id === 'f_binadd') { if (el.value && S.form.binIds.indexOf(el.value) < 0) S.form.binIds.push(el.value); render(); return; }
     if (el.id === 'f_line') { S.form.lineId = el.value; const st = lineRun(el.value); if (st.productId) S.form.productId = st.productId; render(); return; }
     if (el.id === 'f_prod') { S.form.productId = el.value; render(); return; }

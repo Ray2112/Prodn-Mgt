@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.33.0';
+  const VERSION = '2.34.0';
   const COLOURS = ['Amarelo', 'Branco'];
   const MZ_TYPES = ['Branco', 'Amarelo', 'Mistura'];   // v2.18.0 (Zhax, 26-11-2026): tipo nas bins D/M e C/M — branco, amarelo, mistura
   const SILO_GRADES = ['G1', 'G2', 'OFF', 'PRI'];          // designações da app de Silos (REJ nunca vai a moagem)
@@ -1104,11 +1104,31 @@
     if (!cd || cd.active === false || !codeInCat(cd, f.category)) e.push('code');
     const a = Number(f.start), b = Number(f.end);
     if (!isFinite(a) || !f.start) e.push('start');
-    if (!isFinite(b) || !f.end) e.push('end');
+    if (f.pending) { /* Zhax 16-12-2026: em curso — só a hora de início; o fim entra quando terminar (ou no logout) */ }
+    else if (!isFinite(b) || !f.end) e.push('end');
     else if (isFinite(a) && (b < a || b - a > 24 * 3600000)) e.push('end');
     if (!String(f.fault || '').trim()) e.push('fault');
     if (f.activity !== undefined && STOP_ACTS.indexOf(f.activity) < 0) e.push('activity');
-    return { errors: e, downtimeMin: e.indexOf('start') < 0 && e.indexOf('end') < 0 ? Math.round((b - a) / 60000) : null };
+    return { errors: e, downtimeMin: !f.pending && e.indexOf('start') < 0 && e.indexOf('end') < 0 ? Math.round((b - a) / 60000) : null };
+  }
+  // Zhax 16-12-2026: paragem em curso (running: true, sem fim). No logout: «feita» (hora de fim) ou «pendente».
+  // Pendente: o registo do turno fecha no fim do turno (os minutos desse turno ficam nele) e abre-se um registo novo no turno
+  // seguinte, a começar no início desse turno (continues = uid anterior; firstStartT = início real). Cada turno/dia só tem os seus minutos.
+  const runningStops = (log, day, period) => effectiveLog(log).filter(x => x.kind === 'issue' && x.running && !isNum(x.endT) && (day === undefined || (x.prodDay === day && x.period === period)));
+  function finishStop(rec, endMs) {
+    if (!isNum(endMs) || !isNum(rec.startT) || endMs < rec.startT || endMs - rec.startT > 24 * 3600000) return null;
+    return Object.assign({}, rec, { endT: endMs, downtimeMin: Math.round((endMs - rec.startT) / 60000), running: false });
+  }
+  // shiftEndMs = fim do turno do registo (= início do turno seguinte). next: campos novos (uid, prodDay, period, crew, shift...) do turno seguinte
+  function carryStop(rec, shiftEndMs, next) {
+    const closed = finishStop(rec, Math.max(shiftEndMs, rec.startT));
+    if (!closed) return null;
+    closed.carried = true;
+    const keep = ['category', 'activity', 'lineId', 'code', 'codeInfo', 'equipment', 'description', 'action', 'consumables'];
+    const nx = Object.assign({ kind: 'issue' }, ...keep.filter(k => rec[k] !== undefined).map(k => ({ [k]: rec[k] })), next || {},
+      { t: shiftEndMs, startT: shiftEndMs, endT: null, downtimeMin: null, running: true, status: 'open', continues: rec.uid, firstStartT: rec.firstStartT || rec.startT });
+    closed.carriedTo = nx.uid || null;
+    return { closed, next: nx };
   }
   // Leituras das balanças (texto → kg); em branco fica null (nunca 0); inválido → erro
   // v2.9.0 (Zhax, 14-11-2026): leituras das balanças com vírgula a cada 3 algarismos (1,234,567); também aceita 1.234.567 e 1 234 567
@@ -1240,6 +1260,11 @@
     const okId = { silo: v => silos.indexOf(v) >= 0, dmBin: v => dm.indexOf(v) >= 0, cmBin: v => cm.indexOf(v) >= 0 };
     S.ids.forEach(k => { if (!okId[k](o[k])) e.push(k); });
     if (Array.isArray(o.dmBins) && o.dmBins.some(b => !okId.dmBin(b)) && e.indexOf('dmBin') < 0) e.push('dmBin');   // mistura de bins D/M (15-12-2026)
+    // Zhax 16-12-2026: na mistura, % de cada bin (soma 100 %, tolerância 0,5)
+    if (Array.isArray(o.dmBins) && o.dmBins.length > 1) {
+      const pc = o.dmBins.map(b => num(String(((o.dmPcts || {})[b]) == null ? '' : o.dmPcts[b]).trim()));
+      if (pc.some(v => !isNum(v) || v <= 0 || v > 100) || Math.abs(pc.reduce((a, v) => a + (isNum(v) ? v : 0), 0) - 100) > 0.5) e.push('dmPct');
+    }
     S.nums.forEach(k => {   // humidade obrigatória; os outros podem ficar vazios (não medidos), mas se escritos têm de ser válidos
       const raw = String(o[k] === undefined || o[k] === null ? '' : o[k]).trim();
       if (!raw) { if (k === 'moisture') e.push(k); return; }
@@ -1279,6 +1304,7 @@
   // D/M: leitura de ontem + recebido dos silos − Limpeza − Impurezas = esperado; comparado com a leitura desta manhã.
   // C/M: leitura de ontem + Limpeza − B1 = esperado (a água da temperagem aparece na diferença). Nada é estimado: falta = null.
   const dayBefore = d => new Date(Date.parse(d + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+  const dayAfter = d => new Date(Date.parse(d + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
   function groupReading(stocks, day, ids) {
     const ok = (stocks || []).filter(s => s && s.prodDay === day && s.levels && ids.every(id => s.levels[id] && isNum(s.levels[id].kg))).sort((a, b) => b.t - a.t)[0];
     return ok ? { t: ok.t, kg: r3(ids.reduce((a, id) => a + ok.levels[id].kg, 0)), levels: ok.levels, by: ok.by } : null;
@@ -1298,8 +1324,10 @@
     };
     const yD = groupReading(c.stocks, prev, dm), tD = groupReading(c.stocks, day, dm);
     const received = yD && tD ? r3((c.moves || []).filter(m => m && m.type === 'TRANSFER' && dm.indexOf(m.binId) >= 0 && m.t > yD.t && m.t <= tD.t && isNum(m.kg)).reduce((a, m) => a + m.kg, 0)) : null;
+    // Zhax 16-12-2026: milho limpo (D/M → C/M) = leitura de ontem + recebido dos silos (Grain-Mgt) − leitura de hoje; comparado com a balança Limpeza
+    const cleaned = yD && tD && isNum(received) ? r3(yD.kg + received - tD.kg) : null;
     return { day, prev, scales: { clean, screenings: scr, b1, shifts: shifts.map(x => !!x) },
-      dm: Object.assign(one(dm, [received], [clean, scr]), { received, clean, screenings: scr }),
+      dm: Object.assign(one(dm, [received], [clean, scr]), { received, clean, screenings: scr, cleaned, vsClean: isNum(cleaned) && isNum(clean) ? r3(cleaned - clean) : null }),
       cm: Object.assign(one(cm, [clean], [b1]), { clean, b1 }) };
   }
   // Zhax 14-12-2026: reconciliação do TURNO das bins D/M e C/M (no logout), pelas leituras das bins mais perto do login e do logout.
@@ -1337,50 +1365,31 @@
     const M = one(cm, () => [sc('clean')], [sc('b1')]);
     return { dm: Object.assign(D, { clean: sc('clean'), screenings: sc('screenings') }), cm: Object.assign(M, { clean: sc('clean'), b1: sc('b1') }), final: !!lo };
   }
-  // Zhax 15-12-2026: reconciliação diária da fuba (bins de produto) — o que saiu das bins em cada dia de produção.
-  // Janela do dia: [startMs, endMs). Por bin: abertura = leitura mais recente até ao início do dia; fecho = leitura mais recente até
-  // ao fim do dia (depois da abertura). Entrada = plano das ordens iniciadas entre as duas leituras (binPlan × real/plano quando
-  // concluída, como no nível da bin). Saída = saídas registadas (OUT) entre as leituras, por destino. Esperado = abertura + entrada −
-  // saída; diferença = fecho − esperado. "Saiu no dia" = saídas com hora dentro do dia. Sem leitura → null, nunca estimado.
+  // Zhax 16-12-2026 (substitui a regra de 15-12): fuba transferida no dia de produção D = abertura + produzido − fecho.
+  // Abertura = primeira leitura do dia D de cada bin de produto (manhã); fecho = primeira leitura do dia seguinte (manhã de D+1).
+  // Produzido = balanças Flour 1 + Flour 2 dos dois turnos de D (logout); no relatório, Fuba 1 + Fuba 2 do SCADA/OEE.
+  // Comparada com as saídas registadas (OUT) com hora dentro do dia D. Sem leitura ou sem balança → null, nunca estimado.
   function fubaDay(ctx) {
-    const c = ctx || {}, s0 = c.startMs, s1 = c.endMs;
-    const outsIn = (binId, a, b) => (c.binEvents || []).filter(e => e && e.type === 'OUT' && !e.voidedBy && e.binId === binId && isNum(e.kg) && e.t > a && e.t <= b);
+    const c = ctx || {}, day = c.day, next = dayAfter(day), s0 = c.startMs, s1 = c.endMs;
+    const first = (b, d) => (c.stocks || []).filter(x => x && x.prodDay === d && x.levels && x.levels[b] && isNum(x.levels[b].kg) && isNum(x.t)).sort((x, y) => x.t - y.t)[0] || null;
+    const outs = (c.binEvents || []).filter(e => e && e.type === 'OUT' && !e.voidedBy && isNum(e.kg) && isNum(e.t) && e.t >= s0 && e.t < s1);
     const bins = (c.cfgP.bins || []).map(b => {
-      const rd = tMax => { let best = null; (c.stocks || []).forEach(s => { if (s && s.levels && s.levels[b.id] && isNum(s.levels[b.id].kg) && isNum(s.t) && s.t <= tMax && (!best || s.t > best.t)) best = s; }); return best; };
-      const A = rd(s0), B0 = rd(s1 - 1), B = B0 && (!A || B0.t > A.t) ? B0 : null;
-      const day = (c.binEvents || []).filter(e => e && e.type === 'OUT' && !e.voidedBy && e.binId === b.id && isNum(e.kg) && e.t >= s0 && e.t < s1);
-      const byDest = {}; day.forEach(e => { byDest[e.dest] = r3((byDest[e.dest] || 0) + e.kg); });
-      const st = binState(b.id, (c.binEvents || []).filter(e => e && e.t < s1));
-      const productId = (B && B.levels[b.id].productId) || (A && A.levels[b.id].productId) || st.productId || (day[0] && day[0].productId) || null;
-      let inKg = null, outKg = null, exp = null, diff = null;
-      if (A && B) {
-        inKg = 0;
-        (c.jobs || []).forEach(j => { if (j.status === 'cancelled' || !(j.startedAt > A.t && j.startedAt < B.t)) return;
-          (j.outputs || []).forEach(o => (o.binPlan || []).forEach(p => { if (p.bin === b.id && isNum(p.kg)) inKg += p.kg * jobFactor(j); })); });
-        inKg = r3(inKg);
-        const emp = (c.binEvents || []).some(e => e && e.binId === b.id && e.type === 'EMPTY' && !e.voidedBy && e.t > A.t && e.t <= B.t);
-        outKg = r3(outsIn(b.id, A.t, B.t).reduce((x, e) => x + e.kg, 0));
-        exp = emp ? null : r3(A.levels[b.id].kg + inKg - outKg);   // bin esvaziada pelo meio: sem esperado
-        diff = isNum(exp) ? r3(B.levels[b.id].kg - exp) : null;
-      }
-      return { id: b.id, productId, open: A ? r3(A.levels[b.id].kg) : null, openT: A ? A.t : null, close: B ? r3(B.levels[b.id].kg) : null, closeT: B ? B.t : null,
-        inKg, outKg, expected: exp, diff, dayOutKg: r3(day.reduce((x, e) => x + e.kg, 0)), dayOutN: day.length, byDest };
-    });
-    const prods = {};
-    bins.filter(x => x.productId || x.dayOutN || isNum(x.open) || isNum(x.close)).forEach(x => {
-      const k = x.productId || '?', P0 = prods[k] = prods[k] || { productId: x.productId, bins: [], rows: [] };
-      P0.bins.push(x.id); P0.rows.push(x);
-    });
-    const sum = (rows, f) => rows.every(r => isNum(r[f])) ? r3(rows.reduce((a, r) => a + r[f], 0)) : null;
-    const products = Object.keys(prods).sort().map(k => {
-      const R = prods[k].rows, byDest = {};
-      R.forEach(r => Object.keys(r.byDest).forEach(d => { byDest[d] = r3((byDest[d] || 0) + r.byDest[d]); }));
-      const expd = sum(R, 'expected'), cl = sum(R, 'close');
-      return { productId: prods[k].productId, bins: prods[k].bins, open: sum(R, 'open'), inKg: sum(R, 'inKg'), outKg: sum(R, 'outKg'), expected: expd, close: cl,
-        diff: isNum(expd) && isNum(cl) ? r3(cl - expd) : null, dayOutKg: r3(R.reduce((a, r) => a + r.dayOutKg, 0)), byDest, missing: R.filter(r => !isNum(r.expected)).map(r => r.id) };
-    });
-    const byDest = {}; bins.forEach(r => Object.keys(r.byDest).forEach(d => { byDest[d] = r3((byDest[d] || 0) + r.byDest[d]); }));
-    return { day: c.day || null, startMs: s0, endMs: s1, bins, products, dayOutKg: r3(bins.reduce((a, r) => a + r.dayOutKg, 0)), byDest };
+      const A = first(b.id, day), B = first(b.id, next), o = outs.filter(e => e.binId === b.id);
+      const pid = (A && A.levels[b.id].productId) || (B && B.levels[b.id].productId) || (o[0] && o[0].productId) || binState(b.id, (c.binEvents || []).filter(e => e && e.t < s1)).productId || null;
+      return { id: b.id, productId: pid, open: A ? r3(A.levels[b.id].kg) : null, close: B ? r3(B.levels[b.id].kg) : null, outKg: r3(o.reduce((x, e) => x + e.kg, 0)), outN: o.length };
+    }).filter(x => isNum(x.open) || isNum(x.close) || x.outN);
+    const missing = bins.filter(x => !isNum(x.open) || !isNum(x.close)).map(x => x.id);
+    const open = bins.length && !missing.length ? r3(bins.reduce((a, x) => a + x.open, 0)) : null;
+    const close = bins.length && !missing.length ? r3(bins.reduce((a, x) => a + x.close, 0)) : null;
+    const los = ['D', 'N'].map(per => effectiveLog(c.log).filter(x => x.kind === 'logout' && x.prodDay === day && x.period === per).sort((a, b) => b.t - a.t)[0] || null);
+    const fl = x => x && x.shiftKg && (isNum(x.shiftKg.flour1) || isNum(x.shiftKg.flour2)) ? (x.shiftKg.flour1 || 0) + (x.shiftKg.flour2 || 0) : null;
+    const produced = isNum(c.producedKg) ? c.producedKg : (los.every(x => isNum(fl(x))) ? r3(los.reduce((a, x) => a + fl(x), 0)) : null);
+    const transferred = isNum(open) && isNum(close) && isNum(produced) ? r3(open + produced - close) : null;
+    const byDest = {}, byProduct = {};
+    outs.forEach(e => { byDest[e.dest] = r3((byDest[e.dest] || 0) + e.kg); const k = e.productId || '?'; byProduct[k] = r3((byProduct[k] || 0) + e.kg); });
+    const recorded = r3(outs.reduce((a, e) => a + e.kg, 0));
+    return { day, next, bins, missing, open, close, produced, producedShifts: los.map(x => isNum(fl(x))), transferred, recorded, recordedN: outs.length,
+      diff: isNum(transferred) ? r3(transferred - recorded) : null, byDest, byProduct, startMs: s0, endMs: s1 };
   }
   // Totais por tipo (cor) e grau, da leitura mais recente de cada bin no dia
   function maizeByGrade(stocks, day, ids) {
@@ -1551,7 +1560,7 @@
     });
     return { from: days[0], to: days[days.length - 1], rows, targetKg: sum('targetKg'), b1Kg: sum('b1Kg'), pct, pctDays: both.length, downtimeMin, byCat, byOee };
   }
-  const api = { fubaDay, shiftReconcile, readingAt, measureStats, weekDays, weekSummary, B1_TARGET_DEFAULT, b1Target, MZQC_LIMITS_DEFAULT, MZQC_LIM_KEYS, maizeQcLimits, maizeQcDecide, PNEU_SECTIONS_DEFAULT, pneuSections, MZQC_STAGES, validateMaizeQc, maizeQcDay, validateReprocStart, DIP_CM, dipSpec, reconcile, maizeByGrade, groupReading, dayBefore, RUN_AREAS, shiftTimeMs, runState, PROC_GROUPS, PROC_TASK_CODES, PROC_MAINT_DEFAULT, expandSections, procMaintCfg, validateProcMaint, procLast, readPct, HOLD_KINDS, holdableBins, binHolds, validateHold, readBinKg, productTotals, scaleNum, fmtScale, SHIFT_JOBS, CONTINUOUS_FEED, AUTO_FEED_FROM, autoFeedFromMs, gmEvMs, parseSilosStatus, grainMgtMoves, SCALES, SCALE_SCADA, STOP_CATS, STOP_ACTS, STOP_PREFIX, codeInCat, MZ_TYPES, codesForCat, validateStop, readScales, shiftScaleKg, dayPlan, achievedPct, DIP, dipKg, SOFT, soften, OUT_DESTS, validateDispatch, STOCK_KINDS, stockBins, validateBinStock, lastStock, binLevel, stockDone, SR_KINDS, SR_POINTS, effectiveReadings, validateShiftReading, shiftTotals, planQueue, planFeed, buildBinsStatus, BINS_STATUS_SCHEMA, VERSION, COLOURS, SILO_GRADES, GRAIN_SILOS, DEFAULT_DIRTY_BINS, DEFAULT_TEMPERED_BINS, MASTER_SOURCE, dirtyBinState, validateTransfer, crewLeader, leaderNames, transferredAfter, parseSiloList, nonCanonical, DOWNTIME_CODES, DOWNTIME_SOURCE, TIER3, OEE_TREAT, OEE_KEY, mergeCodes, migrateUnits, defaultCodes, findCode, validateCodes, ACT_TYPES, JOB_STATUS, DEFAULT_BINS, BIN_SOURCE,
+  const api = { runningStops, finishStop, carryStop, fubaDay, shiftReconcile, readingAt, measureStats, weekDays, weekSummary, B1_TARGET_DEFAULT, b1Target, MZQC_LIMITS_DEFAULT, MZQC_LIM_KEYS, maizeQcLimits, maizeQcDecide, PNEU_SECTIONS_DEFAULT, pneuSections, MZQC_STAGES, validateMaizeQc, maizeQcDay, validateReprocStart, DIP_CM, dipSpec, reconcile, maizeByGrade, groupReading, dayBefore, RUN_AREAS, shiftTimeMs, runState, PROC_GROUPS, PROC_TASK_CODES, PROC_MAINT_DEFAULT, expandSections, procMaintCfg, validateProcMaint, procLast, readPct, HOLD_KINDS, holdableBins, binHolds, validateHold, readBinKg, productTotals, scaleNum, fmtScale, SHIFT_JOBS, CONTINUOUS_FEED, AUTO_FEED_FROM, autoFeedFromMs, gmEvMs, parseSilosStatus, grainMgtMoves, SCALES, SCALE_SCADA, STOP_CATS, STOP_ACTS, STOP_PREFIX, codeInCat, MZ_TYPES, codesForCat, validateStop, readScales, shiftScaleKg, dayPlan, achievedPct, DIP, dipKg, SOFT, soften, OUT_DESTS, validateDispatch, STOCK_KINDS, stockBins, validateBinStock, lastStock, binLevel, stockDone, SR_KINDS, SR_POINTS, effectiveReadings, validateShiftReading, shiftTotals, planQueue, planFeed, buildBinsStatus, BINS_STATUS_SCHEMA, VERSION, COLOURS, SILO_GRADES, GRAIN_SILOS, DEFAULT_DIRTY_BINS, DEFAULT_TEMPERED_BINS, MASTER_SOURCE, dirtyBinState, validateTransfer, crewLeader, leaderNames, transferredAfter, parseSiloList, nonCanonical, DOWNTIME_CODES, DOWNTIME_SOURCE, TIER3, OEE_TREAT, OEE_KEY, mergeCodes, migrateUnits, defaultCodes, findCode, validateCodes, ACT_TYPES, JOB_STATUS, DEFAULT_BINS, BIN_SOURCE,
     defaultProdConfig, addFinishedBins, num, waterFor, waterRate, defaultFeedKgh, feedKghOf, siloKg, snapshotFromSilosBackup,
     availableKg, allocate, jobOutputs, jobProducts, recipeSet, OLD_DOWNTIME_SOURCES, dampenerMax, recipeFit, binState, binCheck, validateJob, readingCalc, needsShiftReading, parseBins, binsText,
     validateProdConfig, prodConfigDiff, effectiveLog, validateIssue, validateActivity, reprocMins, reprocPct, REPROC_BAGS_PER_HOUR, shiftSummary, uid, validProdBackup };

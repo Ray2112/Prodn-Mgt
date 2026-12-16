@@ -440,7 +440,9 @@ window.ProdUI = function (C) {
       ${plan ? '' : `<p class="sub">${esc(t('planMissing'))}</p>`}</section>`;
     const op = openShift(), opSel = op && op.prodDay === day && op.period === per;
     const head = (op ? `<div class="banner b-reject">⚠ ${esc(t('logoutMissing', { s: t('shift_' + op.period), d: C.fmtDT(op.t).slice(0, 10), l: op.leader || '' }))}${opSel ? '' : ` <button class="btn small" data-shsel="${esc(op.prodDay)}|${esc(op.period)}">${esc(t('logoutGo'))}</button>`}</div>` : '') + head0;
-    if (!li) return head + handoverCard(day, per) + `<section class="card"><h3>${esc(t('loginTitle'))}</h3>
+    const runNow = P.runningStops(S.shiftLog, day, per);
+    const runBanner = runNow.length ? `<section class="card"><h3>${esc(t('stopRunTitle'))} (${runNow.length})</h3>${runNow.map(i => `<div class="hold job"><b>${esc(i.code || '')}</b> ${esc(i.description || '')} · <small>${esc(t('stopRunning', { h: C.fmtDT(i.firstStartT || i.startT) }))}</small></div>`).join('')}<p class="sub">${esc(t('stopRunNote'))}</p></section>` : '';
+    if (!li) return head + runBanner + handoverCard(day, per) + `<section class="card"><h3>${esc(t('loginTitle'))}</h3>
       ${C.pinFld('lg_pin', t('leaderPin'))}
       <div class="sub req">${esc(t('jobsToDo'))}</div>${planHtml(day)}
       <div class="grid2"><label class="fld">${esc(t('sjPick'))}<select id="lg_jobsel"><option value="">—</option>${P.SHIFT_JOBS.filter(k => k !== 'plansifter').map(k => `<option value="${k}">${esc(t('sj_' + k))}</option>`).join('')}</select></label>
@@ -461,12 +463,13 @@ window.ProdUI = function (C) {
       ${li.comments ? `<p><small>${esc(li.comments)}</small></p>` : ''}</section>`;
     const range = shiftRange(day, per);
     const sm = P.shiftSummary(day, per, range, { log: S.shiftLog, jobs: S.jobs, now: now(), codes: codes() });
-    if (!lo) return head + loginCard + runCard(day, per) + scalesCard(li, null, day, per) + shiftReconCard(li, null) + `<section class="card"><h3>${esc(t('logoutTitle'))}</h3>
+    if (!lo) return head + loginCard + runBanner + runCard(day, per) + scalesCard(li, null, day, per) + shiftReconCard(li, null) + `<section class="card"><h3>${esc(t('logoutTitle'))}</h3>
       <div class="kpis"><div><b>${sm.jobs.length}</b><span>${esc(t('ptab_jobs'))}</span></div><div><b>${sm.issues.length}</b><span>${esc(t('ptab_stops'))}</span></div>
         <div><b>${sm.downtimeMin}</b><span>${esc(t('downtimeMin'))}</span></div></div>
       <label class="fld req">${esc(t('stateNow'))}<select id="lo_state"><option value="on">${esc(t('state_on'))}</option><option value="off">${esc(t('state_off'))}</option></select></label>
       ${loginItems(li).length ? `<div class="sub req">${esc(t('activitiesDone'))}</div><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('jobsToDo'))}</th><th>${esc(t('pctDone'))}</th></tr>${loginItems(li).map((x, i) =>
         `<tr><td>${esc(x.label)}</td><td><input inputmode="decimal" class="lo_pct" data-i="${i}" placeholder="0–100" style="max-width:90px"> %</td></tr>`).join('')}</table></div>` : ''}
+      ${runLogoutHtml(day, per)}
       <h4>${esc(t('scalesEnd'))}</h4>${scaleInputs('los')}
       <label class="fld">${esc(t('comments'))}<textarea rows="2" id="lo_comments"></textarea></label>
       <label class="fld">${esc(t('handoverNotes'))}<textarea rows="2" id="lo_handover"></textarea></label>
@@ -502,9 +505,37 @@ window.ProdUI = function (C) {
     S.operator = rec.by; await DB.setConfig('operator', S.operator); S.lgJobs = [];
     await reload(); C.toast(t('loginSaved')); keepScroll();
   }
+  // Zhax 16-12-2026: paragens em curso no logout — «feita» (hora de fim) ou «pendente» (passa para o turno seguinte como em curso)
+  function runLogoutHtml(day, per) {
+    const R = P.runningStops(S.shiftLog, day, per);
+    if (!R.length) return '';
+    return `<h4>${esc(t('stopRunLogout'))}</h4>${R.map(i => `<div class="rowitem"><div><b>${esc(i.code || '')}</b> ${esc(i.description || '')} · <small>${esc(t('stopRunning', { h: C.fmtDT(i.firstStartT || i.startT) }))}</small></div>
+      <div class="grid2"><label class="fld req">${esc(t('stopState'))}<select class="lo_run" data-uid="${esc(i.uid)}"><option value="">—</option><option value="done">${esc(t('stopDone'))}</option><option value="pending">${esc(t('stopPendingNext'))}</option></select></label>
+      <label class="fld" id="lo_runend_${esc(i.uid)}" hidden>${esc(t('stopEnd'))}<input type="datetime-local" class="lo_runend" data-uid="${esc(i.uid)}" value="${esc(C.localInput(Math.min(now(), shiftRange(day, per)[1])))}"></label></div></div>`).join('')}`;
+  }
+  // devolve {ops, err}: puts/adds das paragens em curso do turno, conforme a escolha no logout
+  function runLogoutOps(day, per) {
+    const R = P.runningStops(S.shiftLog, day, per), ops = [], end = shiftRange(day, per)[1];
+    for (const i of R) {
+      const sel = document.querySelector('.lo_run[data-uid="' + i.uid + '"]'), v = sel ? sel.value : '';
+      if (v === 'done') {
+        const el = document.querySelector('.lo_runend[data-uid="' + i.uid + '"]'), endMs = el ? new Date(el.value).getTime() : NaN;
+        const fin = endMs > now() + 5 * 60000 ? null : P.finishStop(i, endMs);
+        if (!fin) return { err: t('fixInvalid') + ': ' + t('stopEnd') + ' (' + (i.code || '') + ')' };
+        ops.push({ store: 'shiftLog', op: 'put', obj: fin });
+      } else if (v === 'pending') {
+        const c = P.carryStop(i, end, base(end));
+        if (!c) return { err: t('fixInvalid') + ': ' + (i.code || '') };
+        ops.push({ store: 'shiftLog', op: 'put', obj: c.closed }, { store: 'shiftLog', op: 'add', obj: c.next });
+      } else return { err: t('stopRunPick') + ': ' + (i.code || '') + ' ' + (i.description || '') };
+    }
+    return { ops };
+  }
   async function shiftLogout() {
     const sel = shiftSel(), li = shiftRec('login', sel.day, sel.period);
     if (!li) return;
+    const runOps = runLogoutOps(sel.day, sel.period);
+    if (runOps.err) return C.toast(runOps.err);
     const miss = logoutMissing(li, sel.day, sel.period);
     if (miss.length) { const o = $('#lo_check'); if (o) o.innerHTML = logoutCheckHtml(li, sel.day, sel.period); return C.toast(t('logoutMissingN', { n: miss.length }) + ': ' + miss[0]); }
     const w = await whoP('lo_pin');
@@ -524,7 +555,7 @@ window.ProdUI = function (C) {
     const rec = Object.assign(base(tms), { kind: 'logout', t: tms, prodDay: sel.day, period: sel.period, shift: sel.day + '/' + sel.period, crew: li.crew,
       state: $('#lo_state').value === 'off' ? 'off' : 'on', activitiesPct, activitiesDone: activitiesPct.map(x => itemLabel(x) + ': ' + x.pct + ' %').join('\n'), scalesEnd: sc.values, shiftKg: q.kg, negative: q.negative,
       dayB1Kg: dayB1, targetKg: target, achievedPct: P.achievedPct(dayB1, target), comments: $('#lo_comments').value.trim(), handover: (($('#lo_handover') || {}).value || '').trim(), by, byRole: w.role, loginUid: li.uid, leaderPin: 'ok', reproc });
-    try { await DB.add('shiftLog', rec); } catch (e) { return C.toast(t('saveFailed')); }
+    try { await DB.batch(runOps.ops.concat([{ store: 'shiftLog', op: 'add', obj: rec }])); } catch (e) { return C.toast(t('saveFailed')); }
     S.operator = by; await DB.setConfig('operator', S.operator);
     await reload(); C.toast(t('logoutSaved')); keepScroll();
   }
@@ -768,7 +799,8 @@ window.ProdUI = function (C) {
       <label class="fld req">${esc(t('stopCat'))}<select id="st_cat">${P.STOP_CATS.map(c => `<option value="${c}">${esc(t('cat_' + c))}</option>`).join('')}</select></label>
       <label class="fld req">${esc(t('downtimeCode'))}<select id="st_code">${codeOpts('mechanical')}</select></label>
       <label class="fld req">${esc(t('stopStart'))}<input type="datetime-local" id="st_start" value="${esc(nowIn)}"></label>
-      <label class="fld req">${esc(t('stopEnd'))}<input type="datetime-local" id="st_end" value="${esc(nowIn)}"></label>
+      <label class="fld req">${esc(t('stopState'))}<select id="st_state"><option value="pending">${esc(t('stopPending'))}</option><option value="done">${esc(t('stopDone'))}</option></select></label>
+      <label class="fld req" id="st_endbox" hidden>${esc(t('stopEnd'))}<input type="datetime-local" id="st_end" value="${esc(nowIn)}"></label>
       <label class="fld">${esc(t('line'))}<select id="st_line">${lineOpts('C')}</select></label>
       <label class="fld">${esc(t('durMin'))}<input id="st_dur" readonly tabindex="-1" value="0"></label>
       <div class="req">${C.pinFld('st_pin')}</div></div>
@@ -792,8 +824,9 @@ window.ProdUI = function (C) {
     if (o) o.value = isFinite(a) && isFinite(b) && b >= a ? String(Math.round((b - a) / 60000)) : '—';   // v2.27.0 (Zhax, 27-11-2026): campo «Duração (min)» em vez da frase
   }
   async function saveStop() {
-    const f = { category: $('#st_cat').value, code: $('#st_code').value, start: new Date($('#st_start').value).getTime(), end: new Date($('#st_end').value).getTime(),
-      fault: $('#st_fault').value, action: $('#st_action').value, activity: ($('#st_act') || {}).value || '' };
+    const pending = ($('#st_state') || {}).value !== 'done';   // Zhax 16-12-2026: em curso → só o início; o fim entra depois (ou no logout)
+    const f = { category: $('#st_cat').value, code: $('#st_code').value, start: new Date($('#st_start').value).getTime(), end: pending ? null : new Date($('#st_end').value).getTime(),
+      fault: $('#st_fault').value, action: $('#st_action').value, activity: ($('#st_act') || {}).value || '', pending };
     const r = P.validateStop(f, codes());
     if (r.errors.length) return C.toast(t('fillFields') + ': ' + r.errors.map(x => t('sf_' + x)).join(', '));
     if (f.start > now() + 5 * 60000) return C.toast(t('futureTime'));
@@ -802,12 +835,13 @@ window.ProdUI = function (C) {
     const rec = Object.assign(base(f.start), { kind: 'issue', t: f.start, startT: f.start, endT: f.end, activity: f.activity, category: f.category, lineId: $('#st_line').value, code: f.code,
       codeInfo: Object.assign({ source: S.cfgP.codesSource || P.DOWNTIME_SOURCE }, P.findCode(f.code, codes())), equipment: cName(P.findCode(f.code, codes()) || {}),
       description: String(f.fault).trim(), downtimeMin: r.downtimeMin, action, consumables: (($('#st_cons') || {}).value || '').trim(),
-      by, status: action ? 'closed' : 'open' });
+      by, status: action && !pending ? 'closed' : 'open', running: pending });
+    if (pending) { rec.endT = null; rec.downtimeMin = null; }
     if (rec.status === 'closed') { rec.closedAt = f.end; rec.closedBy = by; rec.resolution = action; }
     try { await DB.add('shiftLog', rec); } catch (e) { return C.toast(t('saveFailed')); }
     S.operator = by; await DB.setConfig('operator', S.operator);
     S.shiftSel = { day: rec.prodDay, period: rec.period };
-    await reload(); C.toast(t('stopSaved', { m: r.downtimeMin })); keepScroll();
+    await reload(); C.toast(pending ? t('stopRunSaved') : t('stopSaved', { m: r.downtimeMin })); keepScroll();
   }
 
   // ---------- ordens de produção ----------
@@ -886,8 +920,16 @@ window.ProdUI = function (C) {
       <section class="card"><h3>${esc(t('cleaningSec'))}</h3>${cleaning || '<p class="sub">—</p>'}</section>
       <section class="card"><h3>${esc(t('gradeTotals'))}</h3><h4>${esc(t('mz_dm'))}</h4>${gradeTotals(dm)}<h4>${esc(t('mz_cm'))}</h4>${gradeTotals(cm)}</section>
       <section class="card"><h3>${esc(t('rcTitle'))}</h3><label class="fld">${esc(t('prodDay'))}<input type="date" id="mzDay" value="${esc(S.mzDay || L.prodDay(now()))}"></label>
-        <h4>${esc(t('mz_dm'))}</h4><div class="tablewrap"><table class="tbl">${recRows(R.dm, [[t('rcYesterday'), R.dm.yesterday && R.dm.yesterday.kg], [t('rcReceived'), R.dm.received, '+ '], [t('scale_clean'), R.dm.clean, '− '], [t('scale_screenings'), R.dm.screenings, '− ']])}</table></div>
-        <h4>${esc(t('mz_cm'))}</h4><div class="tablewrap"><table class="tbl">${recRows(R.cm, [[t('rcYesterday'), R.cm.yesterday && R.cm.yesterday.kg], [t('scale_clean'), R.cm.clean, '+ '], ['B1', R.cm.b1, '− ']])}</table></div></section>` + viewGrain();
+        <p class="sub">${esc(t('rcCleanNote', { a: R.prev, b: R.day }))}</p>
+        <h4>${esc(t('mz_dm'))}</h4><div class="tablewrap"><table class="tbl">
+          <tr><td>${esc(t('rcYesterday'))}</td><td>${kgT(R.dm.yesterday && R.dm.yesterday.kg)}</td></tr>
+          <tr><td>${esc(t('rcReceived'))} <small>(${esc(t('rcFromGm'))})</small></td><td>+ ${kgT(R.dm.received)}</td></tr>
+          <tr><td>${esc(t('rcToday'))}</td><td>− ${kgT(R.dm.today && R.dm.today.kg)}</td></tr>
+          <tr><td><b>${esc(t('rcCleaned'))}</b></td><td><b>${kgT(R.dm.cleaned)}</b></td></tr>
+          <tr><td>${esc(t('scale_clean'))} <small>(${esc(t('rcScales'))})</small></td><td>${kgT(R.dm.clean)}</td></tr>
+          <tr><td>${esc(t('rcDiff'))}</td><td>${isNum(R.dm.vsClean) ? (R.dm.vsClean > 0 ? '+' : '') + fmtKg(R.dm.vsClean) + ' kg' : esc(t('noData'))}</td></tr></table></div>
+        <h4>B1</h4><div class="tablewrap"><table class="tbl"><tr><td>B1 <small>(${esc(t('rcScales'))})</small></td><td><b>${kgT(R.scales.b1)}</b></td></tr>
+          <tr><td>${esc(t('rcB1Ext'))}</td><td>${isNum(R.scales.b1) && isNum(R.dm.cleaned) && R.dm.cleaned > 0 ? esc(String(Math.round(R.scales.b1 / R.dm.cleaned * 1000) / 10).replace('.', ',')) + ' %' : esc(t('noData'))}</td></tr></table></div></section>` + viewGrain();
   }
 
   // ---------- grão: stock da app de Silos, transferências para silos de milho sujo ----------
@@ -996,7 +1038,7 @@ window.ProdUI = function (C) {
     const tables = Object.keys(P.MZQC_STAGES).filter(s => Q[s].rows.length).map(s => { const X = P.MZQC_STAGES[s], cols = X.ids.concat(X.nums, X.flags);
       return `<h4>${esc(t('mqs_' + s))} (${Q[s].rows.length})</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('time'))}</th>${cols.map(k => `<th>${esc(t('mq_' + k))}</th>`).join('')}${s === 'cm_b1' ? `<th>${esc(t('mqDev'))}</th>` : ''}<th>${esc(t('mqDecision'))}</th><th>${esc(t('holdCol'))}</th></tr>
         ${Q[s].rows.map(r => { const D = P.maizeQcDecide(r, S.cfgP), fc = k => { const x = D.fails.find(f => f.param === k); return x ? dcls(x.decision) : ''; };
-          return `<tr><td>${esc(C.fmtTime(r.t))}</td>${cols.map(k => `<td class="${fc(k)}">${X.nums.indexOf(k) >= 0 ? esc(fmt(r[k])) : X.flags.indexOf(k) >= 0 ? esc(r[k] ? t(r[k]) : '—') : esc(k === 'dmBin' && (r.dmBins || []).length > 1 ? r.dmBins.join(' + ') : (r[k] || '—'))}</td>`).join('')}
+          return `<tr><td>${esc(C.fmtTime(r.t))}</td>${cols.map(k => `<td class="${fc(k)}">${X.nums.indexOf(k) >= 0 ? esc(fmt(r[k])) : X.flags.indexOf(k) >= 0 ? esc(r[k] ? t(r[k]) : '—') : esc(k === 'dmBin' && (r.dmBins || []).length > 1 ? r.dmBins.map(b => b + (r.dmPcts && isNum(r.dmPcts[b]) ? ' ' + String(r.dmPcts[b]).replace('.', ',') + '%' : '')).join(' + ') : (r[k] || '—'))}</td>`).join('')}
             ${s === 'cm_b1' ? `<td>${D.target ? esc((D.target.dev > 0 ? '+' : '') + C.fmtNum(D.target.dev)) : '—'}</td>` : ''}<td><span class="chip ${dcls(D.decision)}">${esc(t('mqd_' + D.decision))}</span></td><td>${mqHoldCell(r, D, s)}</td></tr>`; }).join('')}
         <tr><td><b>${esc(t('mqAvg'))}</b></td>${cols.map(k => `<td><b>${X.nums.indexOf(k) >= 0 ? esc(fmt(Q[s].avg[k])) : ''}</b></td>`).join('')}${s === 'cm_b1' ? '<td></td>' : ''}<td></td><td></td></tr></table></div>`; }).join('');
     const limTxt = k => { const m = LIM[st][k]; if (!m) return ''; const p = []; if (isNum(m.warnLo)) p.push('⚠ < ' + C.fmtNum(m.warnLo)); if (isNum(m.warnHi)) p.push('⚠ > ' + C.fmtNum(m.warnHi)); if (isNum(m.rejLo)) p.push('✖ < ' + C.fmtNum(m.rejLo)); if (isNum(m.rejHi)) p.push('✖ > ' + C.fmtNum(m.rejHi)); return p.join(' · '); };
@@ -1008,7 +1050,7 @@ window.ProdUI = function (C) {
     return `<section class="card"><h3>${esc(t('mqTitle'))}</h3>${ncBanner}${hf}
       <div class="seg mode">${Object.keys(P.MZQC_STAGES).map(s => `<button data-pact="mqstage" data-v="${s}" class="${s === st ? 'on ok' : ''}">${esc(t('mqs_' + s))}</button>`).join('')}</div>
       <label class="fld req">${esc(t('mqTime'))}<input type="datetime-local" data-mq="time" value="${esc(f.time || C.localInput(now()))}"></label>
-      ${st === 'dm_cm' ? `<div class="sub req">${esc(t('mqBlend'))}</div><div class="chips">${dm.map(b => `<label class="check"><input type="checkbox" data-mqb="${esc(b)}" ${(f.dmBins || []).indexOf(b) >= 0 ? 'checked' : ''}> ${esc(b)}</label>`).join(' ')}</div><p class="sub">${esc(t('mqBlendHelp'))}</p>` : ''}
+      ${st === 'dm_cm' ? `<div class="sub req">${esc(t('mqBlend'))}</div><div class="chips">${dm.map(b => `<label class="check"><input type="checkbox" data-mqb="${esc(b)}" ${(f.dmBins || []).indexOf(b) >= 0 ? 'checked' : ''}> ${esc(b)}</label>${(f.dmBins || []).indexOf(b) >= 0 && (f.dmBins || []).length > 1 ? ` <input inputmode="decimal" data-mqp="${esc(b)}" value="${esc(((f.dmPcts || {})[b]) == null ? '' : f.dmPcts[b])}" placeholder="%" style="max-width:70px"> %` : ''}`).join(' ')}</div>${(f.dmBins || []).length > 1 ? `<p class="sub req">${esc(t('mqBlendPct'))}</p>` : ''}<p class="sub">${esc(t('mqBlendHelp'))}</p>` : ''}
       <div class="grid2">${D.ids.filter(k => !(st === 'dm_cm' && k === 'dmBin')).map(sel).join('')}${D.nums.map(numF).join('')}${D.flags.map(flag).join('')}</div>
       ${limNote}${tgNote}${C.pinFld('mq_pin')}
       <button class="btn primary" data-pact="mqsave">${esc(t('mqSave'))}</button>
@@ -1029,8 +1071,11 @@ window.ProdUI = function (C) {
     document.querySelectorAll('[data-mq]').forEach(el => { S.mqForm = Object.assign(S.mqForm || {}, { [el.dataset.mq]: el.value }); });   // lê o ecrã (o «change» pode não ter disparado)
     const f = Object.assign({ stage: st }, S.mqForm || {});
     // Zhax 15-12-2026: D/M → C/M pode ser uma mistura de várias bins D/M (a amostra é da mistura); dmBin = a primeira
-    if (st === 'dm_cm') { f.dmBins = [...document.querySelectorAll('[data-mqb]')].filter(x => x.checked).map(x => x.dataset.mqb); f.dmBin = f.dmBins[0] || ''; }
-    const e = P.validateMaizeQc(f, S.cfgP); if (e.length) return C.toast(t('fixInvalid') + ': ' + e.map(k => t(k === 'dmBin' && st === 'dm_cm' ? 'mqBlend' : 'mq_' + k)).join(', '));
+    if (st === 'dm_cm') {
+      f.dmBins = [...document.querySelectorAll('[data-mqb]')].filter(x => x.checked).map(x => x.dataset.mqb); f.dmBin = f.dmBins[0] || '';
+      f.dmPcts = {}; document.querySelectorAll('[data-mqp]').forEach(x => { if (f.dmBins.indexOf(x.dataset.mqp) >= 0) f.dmPcts[x.dataset.mqp] = x.value; });
+    }
+    const e = P.validateMaizeQc(f, S.cfgP); if (e.length) return C.toast(t('fixInvalid') + ': ' + e.map(k => t(k === 'dmBin' && st === 'dm_cm' ? 'mqBlend' : k === 'dmPct' ? 'mqBlendPct' : 'mq_' + k)).join(', '));
     // Zhax 15-12-2026: hora da amostragem (pode ser antes da gravação; não no futuro nem com mais de 7 dias)
     const ts = Date.parse(f.time || ''), sampleT = isFinite(ts) ? ts : now();
     if (sampleT > now() + 5 * 60000) return C.toast(t('futureTime'));
@@ -1038,7 +1083,7 @@ window.ProdUI = function (C) {
     const w = await whoP('mq_pin'); if (!w) return;
     const tms = sampleT, rec = Object.assign(base(tms), { kind: 'maizeQc', t: tms, savedAt: now(), stage: st, by: w.title, byRole: w.role });
     D.ids.forEach(k => { rec[k] = f[k]; });
-    if (st === 'dm_cm') rec.dmBins = f.dmBins;
+    if (st === 'dm_cm') { rec.dmBins = f.dmBins; rec.dmPcts = f.dmBins.length > 1 ? f.dmBins.reduce((o, b) => Object.assign(o, { [b]: P.num(String(f.dmPcts[b]).trim()) }), {}) : (f.dmBins.length ? { [f.dmBins[0]]: 100 } : {}); }
     D.nums.forEach(k => { const raw = String(f[k] || '').trim(); rec[k] = raw ? P.num(raw) : null; });
     D.flags.forEach(k => { rec[k] = f[k] || null; });
     const dec = P.maizeQcDecide(rec, S.cfgP); rec.decision = dec.decision; rec.fails = dec.fails;
@@ -1095,15 +1140,18 @@ window.ProdUI = function (C) {
   }
   function viewJobs() {
     const running = (S.jobs || []).filter(j => j.status === 'running').sort((a, b) => a.lineId < b.lineId ? -1 : 1);
-    const closed = (S.jobs || []).filter(j => j.status !== 'running').sort((a, b) => b.closedAt - a.closedAt).slice(0, 1);   // v2.27.0 (Zhax, 27-11-2026): só a última fechada; as restantes nos Relatórios
-    const sel = shiftSel(), rs0 = P.runState(S.shiftLog, sel.day, sel.period, now() + 24 * 3600000), rp = rs0.areas.reproc, cl = rs0.areas.cleaning;
+    // Zhax 16-12-2026: as ordens fechadas no turno escolhido (antes só a última fechada); sem nenhuma, a última fechada neste telemóvel
+    const sel = shiftSel(), shr = shiftRange(sel.day, sel.period), done = (S.jobs || []).filter(j => j.status !== 'running' && isNum(j.closedAt)).sort((a, b) => b.closedAt - a.closedAt);
+    const inShift = done.filter(j => j.closedAt >= shr[0] && j.closedAt < shr[1]), closed = inShift.length ? inShift : done.slice(0, 1);
+    const closedNote = inShift.length ? '' : `<p class="sub">${esc(t(done.length ? 'jobsClosedLast' : 'jobsClosedNone'))}</p>`;
+    const rs0 = P.runState(S.shiftLog, sel.day, sel.period, now() + 24 * 3600000), rp = rs0.areas.reproc, cl = rs0.areas.cleaning;
     const clLine = cl.on ? `<div class="hold job"><b>${esc(t('clOn', { h: C.fmtTime(cl.at) }))}</b>${cl.comment ? `<div><small>${esc(cl.comment)}</small></div>` : ''}</div>` : '';
     const rpLine = rp.on ? `<div class="hold job"><b>${esc(t('rpOn', { h: C.fmtTime(rp.at) }))}</b>${rp.reprocStart ? `<div><small>${esc(t('rpBags'))}: ${esc(String(rp.bagsAvail))} · ${esc(t('rpSection'))}: ${esc(rp.pneuSection || '—')}</small></div>` : ''}</div>` : '';
     return (S.jobForm ? jobFormView() : S.rpForm ? reprocForm() : S.clForm ? cleanForm() : `<section class="card"><button class="btn primary big" data-pact="newjob">＋ ${esc(t('newJob'))}</button>
         ${rp.on ? '' : `<button class="btn big" data-pact="rpnew">＋ ${esc(t('rpStartBtn'))}</button>`}
         <button class="btn big" data-pact="${cl.on ? 'clstop' : 'clnew'}">${cl.on ? '■ ' + esc(t('clStopBtn')) : '＋ ' + esc(t('clStartBtn'))}</button></section>`) +
       `<section class="card"><h3>${esc(t('jobsRunning'))}</h3>${rpLine}${clLine}${running.length ? running.map(jobCard).join('') : rpLine || clLine ? '' : `<p class="sub">${esc(t('noJobs'))}</p>`}</section>
-      <section class="card"><h3>${esc(t('jobsClosed'))}</h3>${closed.length ? closed.map(jobCard).join('') : '<p class="sub">—</p>'}</section>`;
+      <section class="card"><h3>${esc(t('jobsClosed'))} · ${esc(sel.day)} ${esc(t('shift_' + sel.period))}</h3>${closedNote}${closed.map(jobCard).join('')}</section>`;
   }
   function allocText(alloc) { return (alloc || []).map(a => esc(a.bin || a.silo) + ' ' + fmtKg(a.kg) + ' kg' + (isNum(a.pct) ? ' (' + esc(C.fmtNum(a.pct)) + ' %)' : '')).join(isNum((alloc || [])[0] && alloc[0].pct) ? ' + ' : ' → '); }
   function jobCard(j) {
@@ -1629,19 +1677,19 @@ window.ProdUI = function (C) {
   }
   function issueItem(i) {
     const cd = i.codeInfo || P.findCode(i.code, codes());
-    const open = i.status !== 'closed';
+    const open = i.status !== 'closed', run = !!(i.running && !isNum(i.endT));
     const act = S.logAct && S.logAct.uid === i.uid ? S.logAct.mode : null;
-    return `<div class="rowitem">
+    return `<div class="rowitem">${run ? `<div class="hold job"><b>${esc(t('stopRunning', { h: C.fmtDT(i.firstStartT || i.startT) }))}</b>${i.continues ? ' <small>(' + esc(t('stopFromPrev')) + ')</small>' : ''}</div>` : ''}${i.carried ? `<div><small>${esc(t('stopCarried'))}</small></div>` : ''}
       <div class="row between"><span><b>${isNum(i.downtimeMin) ? esc(i.downtimeMin + ' min') : '—'}</b>${i.code ? ' · <b>' + esc(codeLabel(i.code, cd)) + '</b> <small>(' + esc(tierLabel(cd && cd.tier3)) + ')</small>' : ' · ' + esc(t('noStopCode'))}${i.lineId ? ' · ' + esc(C.lineName(i.lineId)) : ''}${i.equipment ? ' · ' + esc(i.equipment) : ''}</span>
         <span class="chip ${open ? 'd-warn' : 'd-accept'}">${esc(open ? t('is_open') : t('is_closed'))}</span></div>
       <div>${i.activity ? `<span class="chip">${esc(t('sa_' + i.activity))}</span> ` : ''}${esc(i.description)}</div>
       ${i.consumables ? `<div><small><b>${esc(t('stopConsumables'))}:</b> ${esc(i.consumables)}</small></div>` : ''}
       <small>${esc(t('crew'))} ${esc(i.crew)} · ${esc(i.by)}</small>
       ${i.resolution ? `<div class="act"><small>${esc(i.closedAt ? C.fmtDT(i.closedAt) : '')} · ${esc(i.closedBy || '')}: ${esc(i.resolution)}</small></div>` : ''}
-      ${act ? `<div class="holdform"><label class="fld req">${esc(act === 'close' ? t('resolution') : t('voidReason'))}<textarea rows="2" id="la_text"></textarea></label>
+      ${act ? `<div class="holdform">${act === 'close' && run ? `<label class="fld req">${esc(t('stopEnd'))}<input type="datetime-local" id="la_end" value="${esc(C.localInput(now()))}"></label>` : ''}<label class="fld ${act === 'close' && run ? '' : 'req'}">${esc(act === 'close' ? t('resolution') : t('voidReason'))}<textarea rows="2" id="la_text"></textarea></label>
         ${C.pinFld('la_pin')}
         <button class="btn primary small" data-pact="${act === 'close' ? 'closeissue' : 'voidlog'}">${esc(t('save'))}</button> <button class="btn ghost small" data-pact="cancella">${esc(t('cancel'))}</button></div>`
-        : `<div class="row">${open ? `<button class="btn ghost small" data-logact="close" data-uid="${esc(i.uid)}">${esc(t('closeIssue'))}</button>` : ''}<button class="btn ghost small" data-logact="void" data-uid="${esc(i.uid)}">${esc(t('voidEntry'))}</button></div>`}
+        : `<div class="row">${open || run ? `<button class="btn ${run ? 'primary' : 'ghost'} small" data-logact="close" data-uid="${esc(i.uid)}">${esc(t(run ? 'stopFinishBtn' : 'closeIssue'))}</button>` : ''}<button class="btn ghost small" data-logact="void" data-uid="${esc(i.uid)}">${esc(t('voidEntry'))}</button></div>`}
     </div>`;
   }
   function actItem(a) {
@@ -1656,11 +1704,18 @@ window.ProdUI = function (C) {
   }
   async function logAction(mode) {
     const e = S.shiftLog.find(x => x.uid === S.logAct.uid);
-    const text = $('#la_text').value.trim();
-    if (!e || !text) return C.toast(t('needTextName'));
+    const text = $('#la_text').value.trim(), run = !!(e && e.running && !isNum(e.endT));
+    if (!e || (!text && !(mode === 'close' && run))) return C.toast(t('needTextName'));
+    let fin = null;
+    if (mode === 'close' && run) {   // Zhax 16-12-2026: terminar uma paragem em curso = hora de fim (dentro de 24 h do início)
+      const endMs = new Date(($('#la_end') || {}).value).getTime();
+      if (endMs > now() + 5 * 60000) return C.toast(t('futureTime'));
+      fin = P.finishStop(e, endMs); if (!fin) return C.toast(t('fixInvalid') + ': ' + t('stopEnd'));
+    }
     const w = await whoP('la_pin'); if (!w) return; const by = w.title;
     try {
-      if (mode === 'close') await DB.put('shiftLog', Object.assign({}, e, { status: 'closed', closedAt: now(), closedBy: by, resolution: text }));
+      if (fin) await DB.put('shiftLog', Object.assign(fin, text ? { status: 'closed', closedAt: fin.endT, closedBy: by, resolution: text, action: e.action || text } : {}, { finishedBy: by }));
+      else if (mode === 'close') await DB.put('shiftLog', Object.assign({}, e, { status: 'closed', closedAt: now(), closedBy: by, resolution: text }));
       else await DB.add('shiftLog', Object.assign(base(now()), { kind: 'void', voids: e.uid, t: now(), reason: text, by }));
     } catch (err) { return C.toast(t('saveFailed')); }
     S.logAct = null; await reload(); C.toast(t('saved')); keepScroll();
@@ -1836,18 +1891,23 @@ window.ProdUI = function (C) {
   // Zhax 15-12-2026: reconciliação diária da fuba que saiu das bins de produto (abertura + entrada − saída = esperado; fecho; diferença)
   function fubaCard() {
     const day = S.fbDay || L.prodDay(now()), [s0, s1] = L.prodDayRange(day);
-    const R = P.fubaDay({ cfgP: S.cfgP, stocks: S.stocks, jobs: S.jobs, binEvents: S.binEvents, startMs: s0, endMs: s1, day });
-    const kg = v => isNum(v) ? fmtKg(v) : '—', sg = v => isNum(v) ? (v > 0 ? '+' : '') + fmtKg(v) : '—';
+    const R = P.fubaDay({ cfgP: S.cfgP, stocks: S.stocks, binEvents: S.binEvents, log: S.shiftLog, startMs: s0, endMs: s1, day });
+    const kg = v => isNum(v) ? fmtKg(v) + ' kg' : esc(t('noData')), sg = v => isNum(v) ? (v > 0 ? '+' : '') + fmtKg(v) + ' kg' : esc(t('noData'));
     const dl = d => t('dest_' + d) === 'dest_' + d ? d : t('dest_' + d);
-    const dests = Object.keys(R.byDest);
-    const prow = p => `<tr><td>${esc(p.productId ? C.prodName(p.productId) : '—')}<br><small>${esc(p.bins.join(', '))}</small></td><td>${kg(p.open)}</td><td>${kg(p.inKg)}</td><td>${kg(p.outKg)}</td><td>${kg(p.expected)}</td><td>${kg(p.close)}</td><td>${sg(p.diff)}</td><td><b>${kg(p.dayOutKg)}</b></td></tr>`
-      + (p.missing.length ? `<tr><td colspan="8"><small>${esc(t('fbNoRead', { b: p.missing.join(', ') }))}</small></td></tr>` : '');
     return `<section class="card"><h3>${esc(t('fbTitle'))}</h3><label class="fld">${esc(t('prodDay'))}<input type="date" id="fbDay" value="${esc(day)}"></label>
-      <p class="sub">${esc(t('fbNote'))}</p>
-      <div class="kpis k2"><div><b>${kg(R.dayOutKg)}</b><span>${esc(t('fbDayOut'))} (kg)</span></div><div><b>${R.bins.reduce((a, b) => a + b.dayOutN, 0)}</b><span>${esc(t('fbOutN'))}</span></div></div>
-      ${dests.length ? `<h4>${esc(t('fbByDest'))}</h4><div class="tablewrap"><table class="tbl">${dests.map(d => `<tr><td>${esc(dl(d))}</td><td>${kg(R.byDest[d])} kg</td></tr>`).join('')}</table></div>` : ''}
-      ${R.products.length ? `<h4>${esc(t('fbByProduct'))}</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('product'))}</th><th>${esc(t('fbOpen'))}</th><th>${esc(t('fbIn'))}</th><th>${esc(t('fbOut'))}</th><th>${esc(t('fbExp'))}</th><th>${esc(t('fbClose'))}</th><th>${esc(t('fbDiff'))}</th><th>${esc(t('fbDayOut'))}</th></tr>
-        ${R.products.map(prow).join('')}</table></div>` : `<p class="sub">${esc(t('noData'))}</p>`}</section>`;
+      <p class="sub">${esc(t('fbNote', { a: day, b: R.next }))}</p>
+      <div class="tablewrap"><table class="tbl">
+        <tr><td>${esc(t('fbOpen'))} <small>(${esc(day)})</small></td><td>${kg(R.open)}</td></tr>
+        <tr><td>${esc(t('fbProduced'))}</td><td>+ ${kg(R.produced)}</td></tr>
+        <tr><td>${esc(t('fbClose'))} <small>(${esc(R.next)})</small></td><td>− ${kg(R.close)}</td></tr>
+        <tr><td><b>${esc(t('fbTransferred'))}</b></td><td><b>${kg(R.transferred)}</b></td></tr>
+        <tr><td>${esc(t('fbRecorded'))} <small>(${R.recordedN})</small></td><td>${kg(R.recorded)}</td></tr>
+        <tr><td>${esc(t('fbDiff'))}</td><td>${sg(R.diff)}</td></tr></table></div>
+      ${R.missing.length ? `<p class="sub">${esc(t('fbNoRead', { b: R.missing.join(', ') }))}</p>` : ''}${isNum(R.produced) ? '' : `<p class="sub">${esc(t('fbNoScale'))}</p>`}
+      ${Object.keys(R.byDest).length ? `<h4>${esc(t('fbByDest'))}</h4><div class="tablewrap"><table class="tbl">${Object.keys(R.byDest).map(d => `<tr><td>${esc(dl(d))}</td><td>${kg(R.byDest[d])}</td></tr>`).join('')}</table></div>` : ''}
+      ${Object.keys(R.byProduct).length ? `<h4>${esc(t('fbByProduct'))}</h4><div class="tablewrap"><table class="tbl">${Object.keys(R.byProduct).map(k => `<tr><td>${esc(k === '?' ? '—' : C.prodName(k))}</td><td>${kg(R.byProduct[k])}</td></tr>`).join('')}</table></div>` : ''}
+      ${R.bins.length ? `<h4>${esc(t('bins'))}</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('product'))}</th><th>${esc(t('fbOpen'))}</th><th>${esc(t('fbClose'))}</th><th>${esc(t('fbRecorded'))}</th></tr>
+        ${R.bins.map(b => `<tr><td>${esc(b.id)}</td><td>${esc(b.productId ? C.prodName(b.productId) : '—')}</td><td>${isNum(b.open) ? fmtKg(b.open) : '—'}</td><td>${isNum(b.close) ? fmtKg(b.close) : '—'}</td><td>${fmtKg(b.outKg)}</td></tr>`).join('')}</table></div>` : ''}</section>`;
   }
   function viewBins() {
     // v2.18.0 (Zhax, 26-11-2026): Bin | Quantidade | Tipo | Grau | Data de enchimento | Retenção; o chefe de turno grava a quantidade; total por grau
@@ -2345,8 +2405,11 @@ window.ProdUI = function (C) {
     if (el.id === 'st_start' || el.id === 'st_end') { stopDur(); return true; }
     if (el.dataset && el.dataset.runsel) { const [p, ar] = el.dataset.runsel.split('|'); const b = $('#' + p + '_box_' + ar); if (b && p !== 'rc') b.hidden = el.value !== '1'; return true; }
     if (el.dataset && el.dataset.mq) { S.mqForm = Object.assign(S.mqForm || {}, { [el.dataset.mq]: el.value }); return true; }
-    if (el.dataset && el.dataset.mqb) { S.mqForm = Object.assign(S.mqForm || {}, { dmBins: [...document.querySelectorAll('[data-mqb]')].filter(x => x.checked).map(x => x.dataset.mqb) }); return true; }
+    if (el.dataset && el.dataset.mqb) { S.mqForm = Object.assign(S.mqForm || {}, { dmBins: [...document.querySelectorAll('[data-mqb]')].filter(x => x.checked).map(x => x.dataset.mqb) }); keepScroll(); return true; }
+    if (el.dataset && el.dataset.mqp) { const f0 = S.mqForm = S.mqForm || {}; f0.dmPcts = Object.assign({}, f0.dmPcts, { [el.dataset.mqp]: el.value }); return true; }
     if (el.id === 'mzDay') { if (el.value) S.mzDay = el.value; keepScroll(); return true; }
+    if (el.id === 'st_state') { const b = $('#st_endbox'); if (b) b.hidden = el.value !== 'done'; stopDur(); return true; }
+    if (el.classList && el.classList.contains('lo_run')) { const b = $('#lo_runend_' + el.dataset.uid); if (b) b.hidden = el.value !== 'done'; return true; }
     if (el.id === 'fbDay') { if (el.value) S.fbDay = el.value; keepScroll(); return true; }
     if (el.classList && el.classList.contains('lg_proc')) { const d = el.dataset.g === 'plansifter' ? $('#lg_psecs') : $('#lg_pu_' + el.dataset.g); if (d) d.hidden = !el.checked; return true; }
     if (el.dataset && el.dataset.pq && S.pqForm) { const [id, k] = el.dataset.pq.split('|'); S.pqForm[id] = Object.assign(S.pqForm[id] || {}, { [k]: el.value }); return true; }
