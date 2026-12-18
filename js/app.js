@@ -424,6 +424,7 @@
           </label>
           <span class="pill">${esc(t('shift_' + sh.period))} ${sh.period === 'D' ? '07–19' : '19–07'}</span>
           <span class="clock" id="clock">${fmtTime(Date.now())}</span>${sessionOk() ? `<span class="pill">${esc(S.session.title)}</span>` : ''}
+          <button type="button" class="pill upd" id="appUpdate" title="${esc(t('updNote'))}">⟳ ${esc(t('updBtn'))}</button>
         </div>
       </header>
       <main id="main">${view()}</main>
@@ -453,10 +454,11 @@
   // wsl (Zhax, 03-12-2026): Definições só abrem com PIN (Supervisor, Chief Miller, Head Miller ou PM); sem nenhum PIN definido abrem livres
   const SET_VIEWS = ['settings', 'limits', 'prodset', 'codes'];
   const settingsOpen = () => !!S.setOpen || !PIN_ROLES.some(k => S.rolePins[k]);
-  const viewSetLock = () => `<section class="card"><h2>${esc(t('nav_settings'))}</h2>${pinFld('setPin')}
+  const viewSetLock = () => `<section class="card"><h2>${esc(t('nav_settings'))}</h2><p class="sub">${esc(t(S.rolePins.admin ? 'setAdminOnly' : 'setAdminFirst'))}</p>${pinFld('setPin')}
       <button class="btn primary" id="setUnlock">${esc(t('setOpen'))}</button></section>`;
   async function setUnlock() {
-    const w = await who(($('#setPin') || {}).value, TOP_ROLES, 'settings', true); if (w.err) return toast(w.err);
+    // Zhax 18-12-2026: Definições só para o Administrador (enquanto não houver PIN de Administrador, abrem com os quatro de cima)
+    const w = await who(($('#setPin') || {}).value, S.rolePins.admin ? ADMIN_ROLES : TOP_ROLES, 'settings', true); if (w.err) return toast(w.err);
     S.setOpen = true; render(); window.scrollTo(0, 0);
   }
   function view0() {
@@ -1293,7 +1295,7 @@
     if (pel) return PU.onClick(pel);
     const rc = e.target.closest('[data-reccat]');
     if (rc) { S.recCat = rc.dataset.reccat || ''; render(); return; }
-    const el = e.target.closest('[data-nav],[data-newsample],[data-wopen],[data-wsave],[data-phys],[data-haction],[data-detail],[data-correct],[data-repday],#saveSample,#waParse,#waImport,#closeModal,#genXlsx,#sendXlsx,#savePin,#openLimits,#saveLimits,#saveLines,#askNotif,#testAlert,#exportBk,#exportLim,#setUnlock,#hmLogin,#hmLogout,#pinAdminOpenBtn,#pinAdminClose');
+    const el = e.target.closest('[data-nav],[data-newsample],[data-wopen],[data-wsave],[data-phys],[data-haction],[data-detail],[data-correct],[data-repday],#saveSample,#waParse,#waImport,#closeModal,#genXlsx,#sendXlsx,#savePin,#openLimits,#saveLimits,#saveLines,#askNotif,#testAlert,#exportBk,#exportLim,#setUnlock,#hmLogin,#appUpdate,#hmLogout,#pinAdminOpenBtn,#pinAdminClose');
     if (!el) return;
     if (el.dataset.nav) { S.view = el.dataset.nav; S.modal = null; if (S.view === 'prodset') S.prodDraft = null; if (S.view === 'sample' && !S.form) newForm(); render(); window.scrollTo(0, 0); return; }
     if (el.dataset.repday) { S.repDay = el.dataset.repday; S.view = 'report'; render(); return; }
@@ -1316,6 +1318,7 @@
       case 'pinAdminOpenBtn': return pinAdminOpen();
       case 'pinAdminClose': S.pinAdmin = false; render(); return;
       case 'hmLogin': return sessionLogin();
+      case 'appUpdate': return appUpdate();
       case 'hmLogout': return sessionLogout();
       case 'openLimits': if (!products().length) return toast(t('notConfigured')); S.view = 'limits'; S.limitsDraft = null; render(); return;
       case 'saveLimits': return saveLimits();
@@ -1487,6 +1490,31 @@
   const PLAN_KEY = 'mill-qc.plan.v1';
   const okPlan = p => !!(p && p.kind === 'production-plan' && p.days && typeof p.days === 'object');
   function readPlan() { try { const p = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null'); return okPlan(p) ? p : null; } catch (e) { return null; } }
+  // Zhax 18-12-2026: botão «Actualizar» no topo — envia os registos deste telemóvel, traz os dados mais recentes da Dropbox
+  // (plano, horas dos rolos, silos) e carrega a versão nova da app se houver
+  let updating = false;
+  async function appUpdate() {
+    if (updating) return; updating = true; const b = $('#appUpdate'); if (b) b.disabled = true;
+    toast(t('updRunning'));
+    const res = [];
+    const step = async (k, fn) => { try { const r = await fn(); res.push((r === false ? '– ' : '✓ ') + t(k)); } catch (e) { res.push('✗ ' + t(k)); } };
+    let tok = null; try { tok = await PU.dropboxToken(); } catch (e) { tok = null; }
+    if (!tok) { res.push('✗ ' + t('updOff')); } else {
+      await step('updSend', () => PU.syncDays ? PU.syncDays(false) : null);
+      await step('updPlan', () => refreshPlan());
+    await step('updRolls', () => refreshRollHours());
+    await step('updSilos', () => PU.refreshSilos ? PU.refreshSilos() : null); }
+    let newer = null;
+    try {
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) await reg.update();
+      const sw = await (await fetch('sw.js?u=' + Date.now(), { cache: 'no-store' })).text(), m = /moagem-cq-v([\d.]+)/.exec(sw);
+      if (m && m[1] !== L.VERSION) newer = m[1];
+    } catch (e) { /* sem rede: fica a versão actual */ }
+    try { localStorage.setItem('fmo.prodn.lastUpdate', String(Date.now())); } catch (e) { /* */ }
+    updating = false;
+    if (newer) { toast(t('updNew', { v: newer })); setTimeout(() => location.reload(), 1500); return; }
+    await load(); render(); toast(res.join(' · ') + ' · v' + L.VERSION);
+  }
   async function refreshPlan() {
     try {
       const tok = await PU.dropboxToken();

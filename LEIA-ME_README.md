@@ -1,4 +1,8 @@
-# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.35.0
+# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.36.0
+
+> **v2.36.0 — Definições só para o Administrador (até haver PIN de Administrador, abrem com PIN de topo). Reclamações: botão «Corrigir» (só Chief Miller, Head Miller, Production Manager ou Administrador, com motivo; fica o histórico) e «Importar formulário (Excel)» do RO.SGQI.045.01. Consumíveis → Encomendas: «Importar ordem de compra (PDF)» — cada artigo passa a encomenda depois de conferir (o stock não muda). Botão «Actualizar» no topo: envia os registos, traz plano, horas dos rolos e silos da Dropbox e carrega a versão nova.**
+>
+> *EN:* v2.36.0 — Settings for the Administrator only (until an Administrator PIN is set, a top PIN opens them). Complaints: "Correct" button (Chief Miller, Head Miller, Production Manager or Administrator only, with a reason; history kept) and "Import form (Excel)" for RO.SGQI.045.01. Consumables → Orders: "Import purchase order (PDF)" — each item becomes an order after checking (stock unchanged). "Update" button at the top: sends records, fetches plan, roll hours and silos from Dropbox and loads the new version.
 
 > **v2.35.0 — Tudo o que se grava entre o login e o logout do turno pertence a esse turno, seja qual for a hora (todos os separadores: produção, CQ, manutenção, FSSC). Sem turno aberto, conta a hora. Uma correcção de amostra fica no turno da amostra original. Uma paragem pendente no logout continua a passar ao turno seguinte.**
 >

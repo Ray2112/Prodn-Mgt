@@ -106,3 +106,5 @@ table.blend input{width:100%;min-width:0;font-size:16px;padding:7px 6px;border:1
 .db-tile.c1{border-color:#34d399}.db-tile.c2{border-color:#facc15}.db-tile.c3{border-color:#38bdf8}.db-tile.c4{border-color:#a78bfa}
 .db-panel{background:#16243a;border-radius:12px;padding:8px 10px;margin-top:8px}.db-donut{display:flex;gap:12px;align-items:center}
 @media(min-width:700px){.db-tiles{grid-template-columns:repeat(4,1fr)}}
+
+.pill.upd{border:0;color:inherit;font:inherit;cursor:pointer;background:var(--acc,#facc15);color:#14210f;font-weight:700}
