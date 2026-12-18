@@ -97,3 +97,12 @@ table.blend input{width:100%;min-width:0;font-size:16px;padding:7px 6px;border:1
 /* 2.13.1 / 0.17.1 (Zhax, 15-11-2026): logótipo Carrinho no cabeçalho, num painel branco (o ficheiro tem fundo branco) */
 .logo{height:30px;width:auto;background:#fff;border-radius:6px;padding:3px 6px;display:block;flex:none}
 .ro-light{color:#9EA2A6;font-weight:400}
+
+/* v2.35.0 painel (página inicial) */
+.card.db{background:#0f1b2d;color:#e2e8f0;border-color:#1e2a3d}.card.db h3,.card.db h4{color:#fff;margin:6px 0}.card.db .sub{color:#a9b6c9}
+.db-tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0}
+.db-tile{background:#16243a;border-radius:12px;padding:10px;border-left:4px solid #38bdf8}.db-tile span{display:block;font-size:12px;color:#a9b6c9}
+.db-tile b{display:block;font-size:24px;color:#fff}.db-tile small{font-size:11px;color:#a9b6c9}
+.db-tile.c1{border-color:#34d399}.db-tile.c2{border-color:#facc15}.db-tile.c3{border-color:#38bdf8}.db-tile.c4{border-color:#a78bfa}
+.db-panel{background:#16243a;border-radius:12px;padding:8px 10px;margin-top:8px}.db-donut{display:flex;gap:12px;align-items:center}
+@media(min-width:700px){.db-tiles{grid-template-columns:repeat(4,1fr)}}

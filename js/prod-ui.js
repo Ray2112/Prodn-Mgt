@@ -1916,15 +1916,20 @@ window.ProdUI = function (C) {
   function holdIssues() { const H = holds(); return Object.keys(H).map(id => t('holdIssue', { b: id, r: H[id].reason })); }
   // Zhax 15-12-2026: reconciliação diária da fuba que saiu das bins de produto (abertura + entrada − saída = esperado; fecho; diferença)
   function fubaCard() {
-    const day = S.fbDay || L.prodDay(now()), [s0, s1] = L.prodDayRange(day);
-    const R = P.fubaDay({ cfgP: S.cfgP, stocks: S.stocks, binEvents: S.binEvents, log: S.shiftLog, startMs: s0, endMs: s1, day });
+    // Zhax 18-12-2026: transferida = quantidade do dia anterior + produzido (OEE) − quantidade de hoje (leitura de hoje).
+    // O dia escolhido é o da leitura de hoje; o cálculo é do dia de produção anterior. Produzido: SCADA/OEE do pipeline
+    // (production-plan.json → produced); sem ele, as balanças Flour 1 + Flour 2 dos logouts.
+    const today = S.fbDay || L.prodDay(now()), day = P.dayBefore(today), [s0, s1] = L.prodDayRange(day);
+    const pr = ((C.plan() || {}).produced || {})[day], oee = pr && isNum(pr.fubaKg) ? pr.fubaKg : null;
+    const R = P.fubaDay({ cfgP: S.cfgP, stocks: S.stocks, binEvents: S.binEvents, log: S.shiftLog, startMs: s0, endMs: s1, day, producedKg: oee });
+    const src = oee !== null ? (pr.source || 'OEE') : isNum(R.produced) ? t('fbScales') : null;
     const kg = v => isNum(v) ? fmtKg(v) + ' kg' : esc(t('noData')), sg = v => isNum(v) ? (v > 0 ? '+' : '') + fmtKg(v) + ' kg' : esc(t('noData'));
     const dl = d => t('dest_' + d) === 'dest_' + d ? d : t('dest_' + d);
-    return `<section class="card"><h3>${esc(t('fbTitle'))}</h3><label class="fld">${esc(t('prodDay'))}<input type="date" id="fbDay" value="${esc(day)}"></label>
+    return `<section class="card"><h3>${esc(t('fbTitle'))}</h3><label class="fld">${esc(t('fbToday'))}<input type="date" id="fbDay" value="${esc(today)}"></label>
       <p class="sub">${esc(t('fbNote', { a: day, b: R.next }))}</p>
       <div class="tablewrap"><table class="tbl">
         <tr><td>${esc(t('fbOpen'))} <small>(${esc(day)})</small></td><td>${kg(R.open)}</td></tr>
-        <tr><td>${esc(t('fbProduced'))}</td><td>+ ${kg(R.produced)}</td></tr>
+        <tr><td>${esc(t('fbProduced'))} <small>(${esc(day)}${src ? ' · ' + esc(src) : ''})</small></td><td>+ ${kg(R.produced)}</td></tr>
         <tr><td>${esc(t('fbClose'))} <small>(${esc(R.next)})</small></td><td>− ${kg(R.close)}</td></tr>
         <tr><td><b>${esc(t('fbTransferred'))}</b></td><td><b>${kg(R.transferred)}</b></td></tr>
         <tr><td>${esc(t('fbRecorded'))} <small>(${R.recordedN})</small></td><td>${kg(R.recorded)}</td></tr>
