@@ -128,8 +128,8 @@
     return { err: PIN_ROLES.some(k => S.rolePins[k]) ? pinMsg({ left: 5 - S.pinLock.fails, locked: S.pinLock.until > now ? 5 : 0 }) : t('pinNotSet') };
   }
   // ----- sessão (Início): login com PIN; as secções da função ficam activas, as outras só leitura -----
-  // Termina ao fim de 5 min sem uso (Zhax 16-12-2026; antes 30 min) ou na mudança de turno. Fica só neste telemóvel (localStorage).
-  const SESSION_IDLE = 5 * 60000, SESSION_KEY = 'fmo.prodn.session';
+  // Termina ao fim de 10 min sem uso (Zhax 16-12-2026; antes 30 min) ou na mudança de turno. Fica só neste telemóvel (localStorage).
+  const SESSION_IDLE = 10 * 60000, SESSION_KEY = 'fmo.prodn.session';
   const ROLE_GROUPS = { mgmt: ['pm', 'head', 'chief'], sup: ['sup'], leader: LEAD_ROLES, maint: MLEAD_ROLES, qc: QC_ROLES, fssc: FSSC_ROLES, admin: ADMIN_ROLES };
   const VIEW_SCOPE = { prod: 'prod', sample: 'sample', maint: 'maint', fssc: 'fssc' };
   const shiftKey = ms => { const sh = L.shiftOf(ms); return sh.day + '/' + sh.period; };
@@ -141,7 +141,7 @@
     return !!S.session;
   }
   function touchSession() { if (S.session) { S.session.last = Date.now(); saveSession(); } }
-  // Zhax 16-12-2026: escrever também conta como uso; ao fim de 5 min sem uso o ecrã volta a pedir o login
+  // Zhax 16-12-2026: escrever também conta como uso; ao fim de 10 min sem uso o ecrã volta a pedir o login
   document.addEventListener('input', function () { if (S.session && sessionOk()) touchSession(); });
   setInterval(function () { if (S.session && !sessionOk()) render(); }, 20000);
   const noPins = () => !PIN_ROLES.some(k => S.rolePins[k]);
@@ -190,7 +190,60 @@
     return `<section class="card"><h2>${esc(t('nav_home'))}</h2>
       <label class="fld">${esc(t('language'))}<select id="langSel"><option value="pt" ${S.lang === 'pt' ? 'selected' : ''}>Português</option><option value="en" ${S.lang === 'en' ? 'selected' : ''}>English</option></select></label></section>
       <section class="card"><h3>${esc(t('hmSession'))}</h3>${sess}<p class="sub">${esc(t('hmNote'))}</p></section>
-      ${PU.weekCard()}`;
+      ${dashCard()}${PU.weekCard()}`;
+  }
+  // Zhax 18-12-2026 (tarde): painel na página inicial. Dados do pipeline diário (SCADA, senão OEE: production-plan.json → produced)
+  // e das amostras de CQ deste telemóvel. Compara com o objectivo do plano (B1) e com a média dos 7 dias; sem médias mundiais.
+  function dashCard() {
+    const isN = x => typeof x === 'number' && isFinite(x), P0 = (S.plan && S.plan.produced) || {};
+    const days = Object.keys(P0).sort().slice(-7), last = days[days.length - 1], D = last ? P0[last] : null;
+    const pc = x => isN(x) ? (Math.round(x * 10) / 10).toFixed(1).replace('.', S.lang === 'pt' ? ',' : '.') + '%' : '—';
+    const tn = x => isN(x) ? (Math.round(x / 100) / 10).toFixed(1).replace('.', S.lang === 'pt' ? ',' : '.') + ' t' : '—';
+    const avg = k => { const v = days.map(d => P0[d][k]).filter(isN); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const ach = d => { const r = P0[d]; return r && isN(r.b1Kg) && isN(r.targetKg) && r.targetKg > 0 ? r.b1Kg / r.targetKg * 100 : null; };
+    const from = Date.now() - 7 * 86400000, sm = L.effective(S.samples).filter(x => x.t >= from && x.decision);
+    const okN = sm.filter(x => !(x.failures && x.failures.length)).length, qPct = sm.length ? okN / sm.length * 100 : null;
+    const tile = (lab, val, sub, cls) => `<div class="db-tile ${cls || ''}"><span>${esc(lab)}</span><b>${val}</b><small>${sub}</small></div>`;
+    const vs = (v, a) => isN(v) && isN(a) ? `${esc(t('dbAvg7'))} ${pc(a)} ${v >= a ? '▲' : '▼'}` : esc(t('dbAvg7')) + ' —';
+    const dd = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '—';
+    if (!days.length && !sm.length) return `<section class="card db"><h3>${esc(t('dbTitle'))}</h3><p class="sub">${esc(t('dbNone'))}</p></section>`;
+    const a = last ? ach(last) : null;
+    const tiles = tile(t('dbExtr'), pc(D && D.productExtractionPct), vs(D && D.productExtractionPct, avg('productExtractionPct')), 'c1') +
+      tile(t('dbPlan'), pc(a), `B1 ${tn(D && D.b1Kg)} / ${tn(D && D.targetKg)}`, 'c2') +
+      tile(t('dbRun'), pc(D && D.runEfficiencyPct), vs(D && D.runEfficiencyPct, avg('runEfficiencyPct')), 'c3') +
+      tile(t('dbQc'), pc(qPct), esc(t('dbQcSub', { a: okN, n: sm.length })), 'c4');
+    // barras: B1 por dia com o objectivo (traço)
+    const W = 320, H = 130, pl = 40, pb = 18, ptp = 8, mx = Math.max(1, ...days.map(d => Math.max(P0[d].b1Kg || 0, P0[d].targetKg || 0)));
+    const bw = days.length ? (W - pl - 6) / days.length : 1, Y = v => ptp + (H - ptp - pb) * (1 - v / mx);
+    let bars = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(t('dbB1Chart'))}"><line x1="${pl}" x2="${W - 6}" y1="${Y(0)}" y2="${Y(0)}" stroke="#4b5b73"/>
+      <text x="${pl - 4}" y="${Y(mx) + 8}" font-size="9" text-anchor="end" fill="#a9b6c9">${esc(tn(mx))}</text>`;
+    days.forEach((d, i) => { const r = P0[d], x0 = pl + i * bw;
+      if (isN(r.b1Kg)) bars += `<rect x="${(x0 + bw * 0.2).toFixed(1)}" y="${Y(r.b1Kg).toFixed(1)}" width="${(bw * 0.6).toFixed(1)}" height="${(Y(0) - Y(r.b1Kg)).toFixed(1)}" rx="3" fill="#38bdf8"><title>${esc(dd(d) + ' · B1 ' + tn(r.b1Kg) + (isN(r.targetKg) ? ' · ' + t('dbTarget') + ' ' + tn(r.targetKg) : ''))}</title></rect>`;
+      if (isN(r.targetKg)) bars += `<line x1="${(x0 + bw * 0.1).toFixed(1)}" x2="${(x0 + bw * 0.9).toFixed(1)}" y1="${Y(r.targetKg).toFixed(1)}" y2="${Y(r.targetKg).toFixed(1)}" stroke="#facc15" stroke-width="2.5"/>`;
+      bars += `<text x="${(x0 + bw / 2).toFixed(1)}" y="${H - 5}" font-size="9" text-anchor="middle" fill="#a9b6c9">${dd(d)}</text>`; });
+    bars += '</svg>';
+    // linha: extracção (produto) por dia
+    const ev = days.map(d => P0[d].productExtractionPct), evs = ev.filter(isN);
+    let line = `<p class="sub">${esc(t('noData'))}</p>`;
+    if (evs.length) {
+      const lo = Math.floor(Math.min(...evs) - 2), hi = Math.ceil(Math.max(...evs) + 2), Y2 = v => ptp + (H - ptp - pb) * (1 - (v - lo) / Math.max(1, hi - lo)), X = i => pl + (i + 0.5) * bw;
+      const pts = days.map((d, i) => isN(ev[i]) ? [X(i), Y2(ev[i]), ev[i], d] : null).filter(Boolean);
+      line = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(t('dbExtrChart'))}">${[lo, hi].map(v => `<line x1="${pl}" x2="${W - 6}" y1="${Y2(v)}" y2="${Y2(v)}" stroke="#2d3a4f"/><text x="${pl - 4}" y="${Y2(v) + 3}" font-size="9" text-anchor="end" fill="#a9b6c9">${v}</text>`).join('')}
+        <polyline fill="none" stroke="#34d399" stroke-width="2" points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}"/>
+        ${pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="#34d399"><title>${esc(dd(p[3]) + ' · ' + pc(p[2]))}</title></circle><text x="${p[0].toFixed(1)}" y="${(p[1] - 7).toFixed(1)}" font-size="9" text-anchor="middle" fill="#e2e8f0">${esc(pc(p[2]))}</text>`).join('')}
+        ${days.map((d, i) => `<text x="${X(i).toFixed(1)}" y="${H - 5}" font-size="9" text-anchor="middle" fill="#a9b6c9">${dd(d)}</text>`).join('')}</svg>`;
+    }
+    // anel: extracção global do último dia (produtos + subprodutos ÷ B1)
+    const g = D && isN(D.globalExtractionPct) ? Math.max(0, Math.min(100, D.globalExtractionPct)) : null, pe = D && isN(D.productExtractionPct) ? Math.max(0, Math.min(100, D.productExtractionPct)) : null;
+    const R = 38, arc = (v, col, r) => `<circle cx="50" cy="50" r="${r}" fill="none" stroke="${col}" stroke-width="10" stroke-dasharray="${(v / 100 * 2 * Math.PI * r).toFixed(1)} ${(2 * Math.PI * r).toFixed(1)}" transform="rotate(-90 50 50)" stroke-linecap="round"/>`;
+    const donut = pe !== null || g !== null ? `<div class="db-donut"><svg viewBox="0 0 100 100" width="120" role="img" aria-label="${esc(t('dbExtr'))}"><circle cx="50" cy="50" r="${R}" fill="none" stroke="#2d3a4f" stroke-width="10"/><circle cx="50" cy="50" r="24" fill="none" stroke="#2d3a4f" stroke-width="10"/>
+        ${g !== null ? arc(g, '#38bdf8', R) : ''}${pe !== null ? arc(pe, '#34d399', 24) : ''}<text x="50" y="54" font-size="13" font-weight="700" text-anchor="middle" fill="#fff">${esc(pc(pe))}</text></svg>
+        <div class="sub"><span style="color:#34d399">●</span> ${esc(t('dbExtrProd'))} ${esc(pc(pe))}<br><span style="color:#38bdf8">●</span> ${esc(t('dbExtrGlob'))} ${esc(pc(g))}<br>${esc(dd(last))}${D && D.source ? ' · ' + esc(D.source) : ''}</div></div>` : '';
+    return `<section class="card db"><h3>${esc(t('dbTitle'))}</h3><p class="sub">${esc(t('dbNote', { d: dd(last) }))}</p>
+      <div class="db-tiles">${tiles}</div>
+      <div class="db-panel"><h4>${esc(t('dbB1Chart'))}</h4>${days.length ? bars : `<p class="sub">${esc(t('noData'))}</p>`}<p class="sub"><span style="color:#38bdf8">■</span> B1 · <span style="color:#facc15">━</span> ${esc(t('dbTarget'))}</p></div>
+      <div class="db-panel"><h4>${esc(t('dbExtrChart'))}</h4>${line}</div>
+      ${donut ? `<div class="db-panel"><h4>${esc(t('dbExtrLast'))}</h4>${donut}</div>` : ''}</section>`;
   }
   const pinFld = (id, lab) => `<label class="fld req">${esc(lab || t('pin'))}<input type="password" maxlength="4" autocomplete="off" id="${id}"></label>`;
   function pinMsg(r) {
@@ -242,8 +295,8 @@
   }
   function lineStatus(lineId) {
     if (!lineRun(lineId).running) return 'idle';
-    const sh = L.shiftOf(Date.now());
-    const last = lineSamples(lineId).filter(s => s.t >= sh.start).sort((a, b) => b.t - a.t)[0];
+    const sh = shiftFieldsFor(Date.now());
+    const last = lineSamples(lineId).filter(s => L.recDay(s) === sh.prodDay && L.recPeriod(s) === sh.period).sort((a, b) => b.t - a.t)[0];
     if (!last) return 'nodata';
     return last.decision === 'warn' || last.decision === 'reject' ? 'warn' : 'ok';
   }
@@ -485,9 +538,11 @@
   // wsl (Zhax, 03-12-2026): a amostra horária pode ir para várias bins; a lista cresce durante o turno
   // (cada amostra nova começa com as bins da última amostra da mesma linha no turno; «+ Juntar bin» acrescenta)
   const sampleBins = s => !s ? [] : (s.binIds && s.binIds.length ? s.binIds : s.binId ? [s.binId] : []).slice();
+  // Zhax 18-12-2026: turno aberto (login sem logout) manda; sem turno aberto, pela hora
+  const shiftFieldsFor = tms => PU && PU.shiftFields ? PU.shiftFields(tms) : { prodDay: L.prodDay(tms), period: L.shiftOf(tms).period, crew: L.crewOfTime(tms) };
   function shiftBins(lineId) {
-    const sh = L.shiftOf(Date.now());
-    const last = L.effective(S.samples).filter(s => s.lineId === lineId && s.prodDay === sh.day && s.period === sh.period).sort((a, b) => b.t - a.t)[0];
+    const sh = shiftFieldsFor(Date.now());
+    const last = L.effective(S.samples).filter(s => s.lineId === lineId && s.prodDay === sh.prodDay && s.period === sh.period).sort((a, b) => b.t - a.t)[0];
     return sampleBins(last);
   }
   function formEval() {
@@ -495,17 +550,17 @@
     return prod ? L.evaluateSample(prod, S.form.values, S.form.physical) : null;
   }
   function daySamples() {
-    const day = L.prodDay(Date.now()), [a, b] = L.prodDayRange(day);
+    const day = shiftFieldsFor(Date.now()).prodDay;
     const superseded = new Set(S.samples.filter(x => x.correctsId).map(x => x.correctsId));
-    const list = S.samples.filter(x => x.t >= a && x.t < b).sort((x, y) => y.t - x.t);
+    const list = S.samples.filter(x => L.recDay(x) === day).sort((x, y) => y.t - x.t);
     return `<details class="card"><summary><b>${esc(t('samplesToday'))} (${list.length})</b></summary>${list.length ? list.map(x => recItem(x, superseded.has(x.id))).join('') : `<p class="sub">${esc(t('noRecords'))}</p>`}</details>`;
   }
   // v2.23.0 (Zhax, 26-11-2026): verificações horárias em baixo, a acumular, com a média acumulada de cada parâmetro (por produto)
   function hourlyTable() {
     const isNum = x => typeof x === 'number' && isFinite(x);
-    const day = L.prodDay(Date.now()), [a, b] = L.prodDayRange(day);
+    const day = shiftFieldsFor(Date.now()).prodDay;
     const sup = new Set(S.samples.filter(x => x.correctsId).map(x => x.correctsId));
-    const list = S.samples.filter(x => x.t >= a && x.t < b && !sup.has(x.id)).sort((x, y) => x.t - y.t);
+    const list = S.samples.filter(x => L.recDay(x) === day && !sup.has(x.id)).sort((x, y) => x.t - y.t);
     const byP = {}; list.forEach(x => { (byP[x.productId] = byP[x.productId] || []).push(x); });
     const ids = Object.keys(byP);
     if (!ids.length) return `<section class="card"><h3>${esc(t('hourlyTitle'))}</h3><p class="sub">${esc(t('noRecords'))}</p></section>`;
@@ -603,9 +658,11 @@
     const bins = (f.binIds || []).filter(Boolean);
     if (!f.fubaType || !bins.length) return toast(t('fillFields') + ': ' + [!f.fubaType ? t('fubaType') : '', !bins.length ? t('destBins') : ''].filter(Boolean).join(', '));
     if (ev.errors.length) return toast(ev.errors.some(e => e.code === 'empty') ? t('enterValues') : ev.errors.some(e => e.code === 'incomplete') ? t('physIncomplete') : t('fixInvalid'));
+    const orig = f.correctsId ? S.samples.find(x => x.id === f.correctsId) : null;   // correcção fica no turno da amostra original
+    const sf = orig && orig.prodDay && orig.period ? { prodDay: orig.prodDay, period: orig.period, crew: orig.crew } : shiftFieldsFor(tms);
     const sample = {
-      t: tms, savedAt: Date.now(), lineId: f.lineId, productId: f.productId, crew: L.crewOfTime(tms), period: L.shiftOf(tms).period,
-      prodDay: L.prodDay(tms), operator: String(f.operator).trim(), values: ev.values, physical: ev.physical,
+      t: tms, savedAt: Date.now(), lineId: f.lineId, productId: f.productId, crew: sf.crew, period: sf.period,
+      prodDay: sf.prodDay, operator: String(f.operator).trim(), values: ev.values, physical: ev.physical,
       results: ev.results, decision: ev.decision, failures: ev.failures, notes: String(f.notes || '').trim(),
       limits: JSON.parse(JSON.stringify(prod.limits)), millType: S.cfg.millType, limitsVersion: S.cfg.limitsVersion || null,
       fubaType: f.fubaType, binId: bins[0], binIds: bins   // binId = a primeira (compatível com registos antigos)
@@ -702,10 +759,10 @@
       const m = r.msg;
       try {
         if (r.kind === 'sample') {
-          const prod = product(r.productId), ev = r.ev, tms = r.t;
+          const prod = product(r.productId), ev = r.ev, tms = r.t, sfw = shiftFieldsFor(tms);
           const sample = {
-            t: tms, savedAt: Date.now(), lineId: w.lineId, productId: r.productId, crew: L.crewOfTime(tms), period: L.shiftOf(tms).period,
-            prodDay: L.prodDay(tms), operator: String(w.operator).trim(), values: ev.values, physical: ev.physical,
+            t: tms, savedAt: Date.now(), lineId: w.lineId, productId: r.productId, crew: sfw.crew, period: sfw.period,
+            prodDay: sfw.prodDay, operator: String(w.operator).trim(), values: ev.values, physical: ev.physical,
             results: ev.results, decision: ev.decision, failures: ev.failures, notes: '',
             limits: JSON.parse(JSON.stringify(prod.limits)), millType: S.cfg.millType, limitsVersion: S.cfg.limitsVersion || null,
             source: 'whatsapp', sourceText: m.raw, instrument: m.equipment || null, sourceSender: m.header ? m.header.sender : null,
@@ -721,8 +778,8 @@
         } else if (r.kind === 'maize') {
           const j = (S.jobs || []).find(x => x.uid === r.jobUid);
           const calc = r.dry !== null && j.status === 'running' ? window.Prod.readingCalc(j, r.dry, S.cfgP) : null;
-          const sh = L.shiftOf(r.t);
-          const rd = { uid: crypto.randomUUID(), deviceId: S.deviceId, createdAt: new Date().toISOString(), t: r.t, crew: L.crewOfTime(r.t), period: sh.period, prodDay: sh.day,
+          const sh = shiftFieldsFor(r.t);
+          const rd = { uid: crypto.randomUUID(), deviceId: S.deviceId, createdAt: new Date().toISOString(), t: r.t, crew: sh.crew, period: sh.period, prodDay: sh.prodDay,
             m0: r.dry, mTempered: r.wet, waterLh: calc && !calc.error ? calc.waterLh : null, over: !!(calc && calc.over), by: String(w.operator).trim(),
             kind: 'lab', source: 'whatsapp', sourceText: m.raw, instrument: m.equipment || null };
           await DB.put('jobs', Object.assign({}, j, { readings: (j.readings || []).concat([rd]) }));
@@ -1227,7 +1284,7 @@
 
   // ---------- eventos ----------
   document.addEventListener('click', async e => {
-    if (sessionOk()) touchSession();   // 5 min sem uso → fim da sessão
+    if (sessionOk()) touchSession();   // 10 min sem uso → fim da sessão
     const rmb = e.target.closest('[data-fbinrm]');
     const wrm = e.target.closest('[data-wabinrm]');
     if (wrm && S.wa) { S.wa.binIds = (S.wa.binIds || []).filter(b => b !== wrm.dataset.wabinrm); render(); return; }
@@ -1384,16 +1441,16 @@
     MU = window.MaintUI({ lang: () => S.lang, esc, toast, render,
       load: () => DB.all('maint'), add: rec => DB.add('maint', Object.assign({ uid: mUid(), deviceId: S.deviceId || null }, rec)),
       codes: () => (S.cfgP && S.cfgP.downtimeCodes) || [], codesSource: () => (S.cfgP && S.cfgP.codesSource) || null, lines: () => S.cfg.lines, passages: () => (window.RollPassages && window.RollPassages.PASSAGES) || [], rolls: true, kpiNote: true,
-      shiftNow: () => ({ day: L.prodDay(Date.now()), period: L.shiftOf(Date.now()).period }), crewOf,
+      shiftNow: () => { const f = shiftFieldsFor(Date.now()); return { day: f.prodDay, period: f.period }; }, crewOf,   // Zhax 18-12-2026: turno aberto manda
       operator: () => S.operator, setOperator: n => { S.operator = n; DB.setConfig('operator', n); },
       pmTasks: () => (window.PmList && window.PmList.TASKS) || [],   // lista de preventiva da Linha C (Mill C - Preventative.xlsx)
       rollDefaults: () => (window.RollPassages && window.RollPassages.DEFAULT_HOURS) || {}, rollHours: () => S.rollHours, rollHoursRefresh: refreshRollHours,
       checkPin: checkIn('maint'), pinMsg, who: whoIn('maint') });
     // Conformidade FSSC 22000: área da moagem; scores separados da Grain-Mgt (Zhax, 28-10-2026)
     FU = window.FsscUI({ lang: () => S.lang, esc, toast, render, area: 'mill', training: true,
-      load: () => DB.all('fssc'), add: rec => DB.add('fssc', Object.assign({ uid: mUid(), deviceId: S.deviceId || null }, rec)),
+      load: () => DB.all('fssc'), add: rec => { const f = shiftFieldsFor(Date.now()); return DB.add('fssc', Object.assign({ uid: mUid(), deviceId: S.deviceId || null, prodDay: f.prodDay, period: f.period, shift: f.prodDay + '/' + f.period, crew: f.crew }, rec)); },   // Zhax 18-12-2026: registo FSSC fica no turno aberto
       operator: () => S.operator, pin: pin => checkPin(pin, null, 'fssc').then(r => ({ ok: !!r.ok, msg: r.ok ? '' : pinMsg(r) })),
-      complaints: true, products: () => products().map(p => prodName(p.id)), who: whoIn('fssc'), roleTitles: () => PIN_ROLES.map(roleTitle) });
+      complaints: true, products: () => [].concat(...products().map(p => ['Branco', 'Amarelo'].map(c => prodName(p.id) + ' · ' + t('ty_' + c)))), who: whoIn('fssc'), roleTitles: () => PIN_ROLES.map(roleTitle) });
     // Zhax 14-12-2026: o que se escreve fica até «Cancelar» ou gravar com sucesso (js/drafts.js)
     if (window.Drafts) { window.Drafts.init({ roots: ['#main'], view: () => S.view, render, cancelText: () => t('cancel'), skip: RO_ALLOW });
       DB.onWrite(stores => { if ([].concat(stores).some(x => x !== 'config')) window.Drafts.written(); }); }

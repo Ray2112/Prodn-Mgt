@@ -29,7 +29,7 @@ window.MaintUI = function (C) {
       rfBig: 'REESTRIAGEM', rcBig: 'TROCA DE ROLOS', invTitle: 'Inventário de consumíveis', invAuto: 'O consumo registado (consumíveis e material usado nos trabalhos) sai do stock automaticamente. Só conta se o nome e a unidade forem os do catálogo.', usedQty: 'consumido', inStock: 'Em stock', required: 'Necessário', heldPct: '% do necessário', addQty: 'Entrada (+)', subQty: 'Saída (−)',
       moveQty: 'Quantidade', ordersT: 'Encomendas', newOrder: 'Nova encomenda', ordName: 'Nome', ordDescr: 'Descrição', glose: 'N.º Glose', invNone: 'Catálogo vazio: junte artigos no Catálogo (em baixo).', reqOnlyTop: 'Necessário: PIN.',
       techs: 'N.º de técnicos', eta: 'Hora prevista de fim', consUsed: 'Consumíveis', overdueTitle: 'Preventiva em atraso', intervention: 'Intervenção feita',
-      rfTitle: 'Reestriagem de rolos', rcTitle: 'Troca de rolos', rfAwait: 'Rolos à espera de reestriagem', rfFluting: 'Rolos em reestriagem', rfTest: 'Teste depois da reestriagem', rfDone: 'Testados',
+      rfTitle: 'Reestriagem de rolos', rcTitle: 'Troca de rolos', rfAwait: 'Rolos à espera de reestriagem', specFull: 'Especificação da passagem (tabela de estrias)', spLen: 'Comprimento', spDia: 'Diâmetro nominal', spFlutes: 'Estrias', spAngle: 'Ângulo', spSpiral: 'Espiral', spLand: 'Patamar', spPos: 'Posição', spRpm: 'RPM', spRatio: 'Relação', spKw: 'Motor kW', rfFluting: 'Rolos em reestriagem', rfTest: 'Teste depois da reestriagem', rfDone: 'Testados',
       rollId: 'ID do rolo', spec: 'Especificação', diameter: 'Diâmetro (mm)', rollState: 'Estado', rs_normal: 'Normal', rs_bad: 'Mau', rs_discard: 'Abater', rfAdd: 'Juntar rolo',
       rfStart: 'Iniciar', rfEnd: 'Terminar', startedAt: 'Início', finishedAt: 'Fim', careResult: 'Resultado', cr_excellent: 'Excelente', cr_ok: 'OK', cr_bad: 'Mau', cr_redo: 'Refazer', rfTestBtn: 'Registar teste',
       rfPick: 'Rolos a reestriar neste turno', rcPick: 'Trocas a fazer neste turno', rcPlanned: 'Trocas planeadas', rcWorking: 'Em troca', rcResolved: 'Feitas', rcAdd: 'Planear troca', passage: 'Passagem',
@@ -94,7 +94,7 @@ window.MaintUI = function (C) {
       rfBig: 'RE-FLUTING', rcBig: 'ROLL CHANGE', invTitle: 'Consumables inventory', invAuto: 'Recorded usage (consumables and material used on jobs) comes off stock automatically. It only counts when the name and unit match the catalogue.', usedQty: 'used', inStock: 'In stock', required: 'Required', heldPct: '% of required', addQty: 'Add (+)', subQty: 'Remove (−)',
       moveQty: 'Quantity', ordersT: 'Orders', newOrder: 'New order', ordName: 'Name', ordDescr: 'Description', glose: 'Glose no.', invNone: 'Catalogue empty: add items in the Catalogue (below).', reqOnlyTop: 'Required: only with a Supervisor-or-above PIN.',
       techs: 'No. of technicians', eta: 'Estimated finish time', consUsed: 'Consumables', overdueTitle: 'Overdue preventive', intervention: 'Intervention done',
-      rfTitle: 'Roll fluting', rcTitle: 'Roll change', rfAwait: 'Rolls awaiting fluting', rfFluting: 'Rolls being fluted', rfTest: 'Test after fluting', rfDone: 'Tested',
+      rfTitle: 'Roll fluting', rcTitle: 'Roll change', rfAwait: 'Rolls awaiting fluting', specFull: 'Passage specification (fluting table)', spLen: 'Length', spDia: 'Nominal diameter', spFlutes: 'Flutes', spAngle: 'Angle', spSpiral: 'Spiral', spLand: 'Land', spPos: 'Position', spRpm: 'RPM', spRatio: 'Ratio', spKw: 'Motor kW', rfFluting: 'Rolls being fluted', rfTest: 'Test after fluting', rfDone: 'Tested',
       rollId: 'Roll ID', spec: 'Specification', diameter: 'Diameter (mm)', rollState: 'State', rs_normal: 'Normal', rs_bad: 'Bad', rs_discard: 'Discard', rfAdd: 'Add roll',
       rfStart: 'Start', rfEnd: 'Finish', startedAt: 'Started', finishedAt: 'Finished', careResult: 'Result', cr_excellent: 'Excellent', cr_ok: 'OK', cr_bad: 'Bad', cr_redo: 'Re-do', rfTestBtn: 'Record test',
       rfPick: 'Rolls to flute this shift', rcPick: 'Changes to do this shift', rcPlanned: 'Planned changes', rcWorking: 'Being changed', rcResolved: 'Done', rcAdd: 'Plan a change', passage: 'Passage',
@@ -177,7 +177,15 @@ window.MaintUI = function (C) {
     const [y, m, dd] = d.split('-').map(Number), [h, mi] = hm.split(':').map(Number);
     return new Date(y, m - 1, dd, h, mi).getTime();
   }
-  function sh() { if (!st.sh) st.sh = Object.assign({}, C.shiftNow()); return st.sh; }
+  // Zhax 18-12-2026: tudo o que se grava entre o login e o logout pertence a esse turno. Com login de manutenção aberto
+  // (sem logout) neste telemóvel, vale esse turno; senão o turno aberto da produção / a hora (C.shiftNow). Assumido: 24 h no máximo.
+  function nowShift() {
+    const eff = M.effective ? M.effective(st.entries || []) : (st.entries || []);
+    const li = eff.filter(e => e && e.kind === 'mLogin' && e.prodDay && e.period).sort((a, b) => (b.t || 0) - (a.t || 0))[0];
+    if (li && Date.now() - (li.t || 0) < 24 * 3600000 && !eff.some(e => e && e.kind === 'mLogout' && e.prodDay === li.prodDay && e.period === li.period)) return { day: li.prodDay, period: li.period };
+    return Object.assign({}, C.shiftNow());
+  }
+  function sh() { if (!st.sh) st.sh = nowShift(); return st.sh; }
   function week() { if (!st.week) st.week = M.weekOf(sh().day); return st.week; }
 
   // ---------- dados ----------
@@ -378,7 +386,7 @@ window.MaintUI = function (C) {
         ${RF.awaiting.map(a => `<tr><td>${esc(a.passage || '—')}</td><td>${esc(a.rollId)}${a.redo ? ' ↻' : ''}</td><td>${esc(a.spec || '—')}</td><td>${a.diameter !== null && a.diameter !== undefined && a.diameter !== '' ? esc(nf(a.diameter)) : '—'}</td><td>${esc(t('rs_' + a.state))}</td>
           <td>${a.state !== 'discard' ? rowBtn('rfstart', a.uid, t('rfStart')) : ''}</td></tr>${f && f.kind === 'rollFlute' && f.awaitUid === a.uid ? `<tr><td colspan="6">${form('rollFlute', fld(t('startedAt'), inp('startTime', f.startTime, 'type="time"'), 1), 'saverfstart')}</td></tr>` : ''}`).join('')}</table>
         ${form('rollAwait', `${fld(t('passage'), `<select data-mf="passage"><option value="">—</option>${PS.map(p => opt(p.lineId + ' ' + p.name, f && f.passage, p.lineId + ' · ' + pmName(p.name))).join('')}</select>`, 1)}<div class="grid2">${fld(t('rollId'), inp('rollId', f && f.rollId), 1)}${fld(t('diameter'), inp('diameter', f && f.diameter, 'inputmode="decimal"'))}
-          ${fld(t('rollState'), `<select data-mf="state">${M.ROLL_STATE.map(x => opt(x, f && f.state, t('rs_' + x))).join('')}</select>`, 1)}</div>${fld(t('spec'), inp('spec', f && f.spec, 'list="mtSpecs"'))}${fl}${fld(t('comments'), area('note', f && f.note))}`, 'saverfawait')}
+          ${fld(t('rollState'), `<select data-mf="state">${M.ROLL_STATE.map(x => opt(x, f && f.state, t('rs_' + x))).join('')}</select>`, 1)}</div>${fld(t('spec'), inp('spec', f && f.spec, 'list="mtSpecs"'))}${fl}${specInfo(PS, f && f.passage)}${fld(t('comments'), area('note', f && f.note))}`, 'saverfawait')}
         ${st.form ? '' : `<button type="button" class="btn primary" data-mact="new" data-v="rollAwait">＋ ${esc(t('rfAdd'))}</button>`}</section>
       <section class="card"><h3>${esc(t('rfFluting'))}</h3><table class="mt-t"><tr><td><b>${esc(t('rollId'))}</b></td><td><b>${esc(t('startedAt'))}</b></td><td></td></tr>
         ${RF.fluting.map(x => `<tr><td>${esc(x.roll.rollId)}</td><td>${esc(ddmm(x.prodDay))} ${esc(hhmm(x.startT || x.t))}</td><td>${rowBtn('rfend', x.uid, t('rfEnd'))}</td></tr>${f && f.kind === 'rollFluteEnd' && f.fluteUid === x.uid ? `<tr><td colspan="3">${form('rollFluteEnd', fld(t('finishedAt'), inp('endTime', f.endTime, 'type="time"'), 1), 'saverfend')}</td></tr>` : ''}`).join('') || `<tr><td colspan="3">—</td></tr>`}</table></section>
@@ -399,6 +407,12 @@ window.MaintUI = function (C) {
     const big = k => `<h2 style="margin:18px 4px 6px;font-weight:800">${esc(t(k))}</h2>`;
     const wrap = h => h.replace(/<table class="mt-t">/g, '<div style="overflow-x:auto"><table class="mt-t">').replace(/<\/table>/g, '</table></div>');   // tabelas largas deslizam
     return big('rfBig') + wrap(flute) + big('rcBig') + wrap(change) + `<section class="card"><details><summary>${esc(t('rollHoursOld'))}</summary>${vRolls()}</details></section>`;
+  }
+  function specInfo(PS, pass) {   // v2.35.0: dados completos da passagem (Fluting mill C/D)
+    const p = (PS || []).find(x => x.lineId + ' ' + x.name === pass), s = p && p.spec;
+    if (!s) return '';
+    const row = (k, v) => v !== undefined && v !== null && v !== '' ? `<tr><td>${esc(t(k))}</td><td>${esc(String(v))}</td></tr>` : '';
+    return `<details open><summary>${esc(t('specFull'))}</summary><table class="mt-t">${row('spLen', s.lengthMm !== undefined ? s.lengthMm + ' mm' : '')}${row('spDia', s.diameterMm !== undefined ? s.diameterMm + ' mm' : '')}${row('spFlutes', s.flutesPerCm !== undefined ? nf(s.flutesPerCm) + ' /cm · ' + (s.flutesPerCirc || '—') + ' /circ.' : '')}${row('spAngle', s.angle)}${row('spSpiral', s.spiralPct !== undefined ? s.spiralPct + ' %' : '')}${row('spLand', s.landMm !== undefined ? nf(s.landMm) + ' mm' : '')}${row('spPos', s.position)}${row('spRpm', s.rpm)}${row('spRatio', s.ratio)}${row('spKw', s.kw)}</table></details>`;
   }
   async function saveRfAwait() { const f = st.form; if (errs(M.validateRollAwait(f).concat(String(f.passage || '').trim() ? [] : ['passage']))) return; await save({ kind: 'rollAwait', passage: f.passage, rollId: f.rollId.trim(), spec: String(f.spec || '').trim(), diameter: M.num(f.diameter), state: f.state, note: String(f.note || '').trim(), by: f.by }); }
   async function saveRfStart() { const f = st.form, s = sh(), a = M.rollFlow(st.entries).awaiting.find(x => x.uid === f.awaitUid); const startT = shiftMs(s.day, s.period, f.startTime); if (!a || startT === null) return errs(['startTime']); await save({ kind: 'rollFlute', awaitUid: a.uid, rollId: a.rollId, startT, by: f.by }); }
@@ -580,7 +594,7 @@ window.MaintUI = function (C) {
   async function savePmUp() {
     const f = st.form, s = M.pmState(st.entries, today()).find(x => x.uid === f.jobUid);
     if (errs(M.validatePmUpdate(f, s && s.open ? s.job : null))) return;
-    const sn = C.shiftNow();
+    const sn = nowShift();
     st.sh = Object.assign({}, sn);   // o progresso é do turno em que é registado
     await save({ kind: 'pmUpdate', jobUid: f.jobUid, status: f.status, progressPct: f.status === 'in_progress' ? M.num(f.progressPct) : null,
       newDue: f.status === 'postponed' ? f.newDue : null, doneBy: f.status === 'done' ? f.doneBy.trim() : null, note: f.note.trim(), by: f.by.trim() });
@@ -656,7 +670,7 @@ window.MaintUI = function (C) {
       ${rows.join('') || `<p class="mt-sub">${esc(t('noAttention'))}</p>`}</section>`;
   }
   const passOf = id => M.passageOf(id, C.passages()) || {};
-  const rollBase = f => { const p = passOf(f.passageId); st.sh = Object.assign({}, C.shiftNow()); return { passageId: f.passageId, lineId: p.lineId || null, passageName: p.name || null }; };
+  const rollBase = f => { const p = passOf(f.passageId); st.sh = nowShift(); return { passageId: f.passageId, lineId: p.lineId || null, passageName: p.name || null }; };
   async function saveRollCheck() {
     const f = st.form;
     if (errs(M.validateRollCheck(f, C.passages()))) return;
@@ -713,7 +727,7 @@ window.MaintUI = function (C) {
     if (!r || !r.ok) { f.pin = ''; return C.toast(C.pinMsg ? C.pinMsg(r || {}) : t('pinWrong')); }
     const rec = f.scope === 'hours' ? { kind: 'rollConfig', scope: 'hours', group: f.group, hours: M.num(f.hours), previous: rollCtx().limits[f.group] }
       : Object.assign({ kind: 'rollConfig', scope: 'rollIds' }, rollBase(f), { rollFast: f.rollFast.trim(), rollSlow: f.rollSlow.trim() });
-    st.sh = Object.assign({}, C.shiftNow());
+    st.sh = nowShift();
     await save(Object.assign(rec, { reason: f.reason.trim(), by: f.by.trim() }));
   }
 
@@ -935,6 +949,7 @@ window.MaintUI = function (C) {
         if (k === 'category' || k === 'stopKind') st.form.code = '';
         if (k === 'itemId' && st.form.kind === 'consumable') { const ci = M.consCatalog(st.entries).find(x => x.itemId === el.value); if (ci) st.form.unit = ci.unit; }
         if (k === 'taskId' && st.form.kind === 'pmJob') pickTask(el.value);
+        if (k === 'passage' && st.form.kind === 'rollAwait') { const ps = (C.passages() || []).find(x => x.lineId + ' ' + x.name === el.value); st.form.spec = ps && ps.fluteSpec ? ps.fluteSpec : ''; }   // v2.35.0: especificação da passagem vem da tabela mestre
         keep();
       }
       return;

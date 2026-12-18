@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.34.0';
+  const VERSION = '2.35.0';
   const COLOURS = ['Amarelo', 'Branco'];
   const MZ_TYPES = ['Branco', 'Amarelo', 'Mistura'];   // v2.18.0 (Zhax, 26-11-2026): tipo nas bins D/M e C/M — branco, amarelo, mistura
   const SILO_GRADES = ['G1', 'G2', 'OFF', 'PRI'];          // designações da app de Silos (REJ nunca vai a moagem)
@@ -1304,7 +1304,7 @@
   // D/M: leitura de ontem + recebido dos silos − Limpeza − Impurezas = esperado; comparado com a leitura desta manhã.
   // C/M: leitura de ontem + Limpeza − B1 = esperado (a água da temperagem aparece na diferença). Nada é estimado: falta = null.
   const dayBefore = d => new Date(Date.parse(d + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
-  const dayAfter = d => new Date(Date.parse(d + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
+  const dayAfter = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + (n === undefined ? 1 : n) * 86400000).toISOString().slice(0, 10);
   function groupReading(stocks, day, ids) {
     const ok = (stocks || []).filter(s => s && s.prodDay === day && s.levels && ids.every(id => s.levels[id] && isNum(s.levels[id].kg))).sort((a, b) => b.t - a.t)[0];
     return ok ? { t: ok.t, kg: r3(ids.reduce((a, id) => a + ok.levels[id].kg, 0)), levels: ok.levels, by: ok.by } : null;

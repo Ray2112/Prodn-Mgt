@@ -291,7 +291,19 @@ window.ProdUI = function (C) {
   let seq = 0;
   // UUID v4 por registo (o dispositivo vai em deviceId); recurso antigo se randomUUID não existir
   const newUid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : P.uid(S.deviceId, now(), (++seq).toString(36) + Math.random().toString(36).slice(2, 6));
-  const base = tms => ({ uid: newUid(), deviceId: S.deviceId, createdAt: now(), crew: L.crewOfTime(tms), period: L.shiftOf(tms).period, prodDay: L.prodDay(tms), shift: L.prodDay(tms) + '/' + L.shiftOf(tms).period });
+  const clockBase = tms => ({ uid: newUid(), deviceId: S.deviceId, createdAt: now(), crew: L.crewOfTime(tms), period: L.shiftOf(tms).period, prodDay: L.prodDay(tms), shift: L.prodDay(tms) + '/' + L.shiftOf(tms).period });
+  // Zhax 18-12-2026: tudo o que se grava entre o login e o logout pertence a esse turno (todos os separadores), seja qual for a hora.
+  // Turno aberto = o login mais recente deste telemóvel ainda sem logout. Assumido: deixa de contar 12 h depois do fim do turno
+  // (logout esquecido), e o login seguinte abre o turno novo.
+  const SESSION_LATE_MS = 12 * 3600000;
+  function sessionShift() {
+    const li = P.effectiveLog(S.shiftLog || []).filter(x => x.kind === 'login' && isNum(x.t) && x.t <= now() + 60000).sort((a, b) => b.t - a.t)[0];
+    if (!li || !li.prodDay || !li.period || shiftRec('logout', li.prodDay, li.period)) return null;
+    if (now() > shiftRange(li.prodDay, li.period)[1] + SESSION_LATE_MS) return null;
+    return { day: li.prodDay, period: li.period, crew: li.crew || null };
+  }
+  const shiftFields = tms => { const ss = sessionShift(), sh = L.shiftOf(tms); return ss ? { prodDay: ss.day, period: ss.period, shift: ss.day + '/' + ss.period, crew: ss.crew || L.crewOfTime(tms) } : { prodDay: sh.day, period: sh.period, shift: sh.day + '/' + sh.period, crew: L.crewOfTime(tms) }; };
+  const base = tms => Object.assign(clockBase(tms), shiftFields(tms));
   // v2.8.0: o stock mais recente entre as cópias importadas e a leitura automática da Grain-Mgt
   const snapAt = s => s ? (s.exportedAt ? Date.parse(s.exportedAt) : s.importedAt) : 0;
   const snapshot = () => (S.siloSnaps || []).concat(S.autoSilo && S.autoSilo.snap ? [S.autoSilo.snap] : []).sort((a, b) => snapAt(b) - snapAt(a))[0] || null;
@@ -524,7 +536,7 @@ window.ProdUI = function (C) {
         if (!fin) return { err: t('fixInvalid') + ': ' + t('stopEnd') + ' (' + (i.code || '') + ')' };
         ops.push({ store: 'shiftLog', op: 'put', obj: fin });
       } else if (v === 'pending') {
-        const c = P.carryStop(i, end, base(end));
+        const c = P.carryStop(i, end, clockBase(end));   // a parte pendente vai para o turno seguinte (pela hora)
         if (!c) return { err: t('fixInvalid') + ': ' + (i.code || '') };
         ops.push({ store: 'shiftLog', op: 'put', obj: c.closed }, { store: 'shiftLog', op: 'add', obj: c.next });
       } else return { err: t('stopRunPick') + ': ' + (i.code || '') + ' ' + (i.description || '') };
@@ -1227,8 +1239,8 @@ window.ProdUI = function (C) {
     const c = P.readingCalc(j, S.readForm && S.readForm.uid === uid ? S.readForm.m0 : '', S.cfgP);
     if (c.error) return C.toast(t('fixInvalid'));
     const w = await C.who((document.getElementById('rd_pin_' + uid) || {}).value); if (w.err) return C.toast(w.err); const by = w.title;
-    const tms = now(), sh = L.shiftOf(tms);
-    const rd = { uid: newUid(), deviceId: S.deviceId, createdAt: new Date(now()).toISOString(), t: tms, crew: L.crewOfTime(tms), period: sh.period, prodDay: sh.day, m0: c.m0, waterLh: c.waterLh, over: c.over, by: by.trim(), kind: 'shift' };
+    const tms = now(), sf = shiftFields(tms);
+    const rd = { uid: newUid(), deviceId: S.deviceId, createdAt: new Date(now()).toISOString(), t: tms, crew: sf.crew, period: sf.period, prodDay: sf.prodDay, m0: c.m0, waterLh: c.waterLh, over: c.over, by: by.trim(), kind: 'shift' };
     try { await DB.put('jobs', Object.assign({}, j, { readings: (j.readings || []).concat([rd]) })); } catch (e) { return C.toast(t('saveFailed')); }
     S.readForm = null; S.operator = rd.by; await DB.setConfig('operator', S.operator);
     await reload(); C.toast(c.over ? t('overDampener') : t('readingSaved', { lh: fmtKg(c.waterLh) })); keepScroll();
@@ -1354,7 +1366,7 @@ window.ProdUI = function (C) {
   const binKgInputs = (bins, vals, attr, title) => !bins.length ? '' : `<h4>${esc(title)}</h4><div class="grid2">${bins.map(id => {
       const lv = levelOf(id), cap = (S.cfgP.bins.find(b => b.id === id) || {}).capKg;
       return `<label class="fld req">${esc(id)} (kg)${isNum(cap) ? ' <small>≤ ' + fmtKg(cap) + ' kg</small>' : ''}<input inputmode="decimal" data-${attr}="${esc(id)}" value="${esc(vals[id] || '')}" placeholder="${lv && isNum(lv.kg) ? esc(String(lv.kg)) : ''}"></label>`; }).join('')}</div>`;
-  const binKgRec = (values, job, method, tms) => Object.assign(base(tms), { t: tms, prodDay: L.prodDay(tms), by: job.leader || S.operator, method, jobUid: job.uid,
+  const binKgRec = (values, job, method, tms) => Object.assign(base(tms), { t: tms, by: job.leader || S.operator, method, jobUid: job.uid,
     levels: Object.keys(values).reduce((o, id) => { const cap = (S.cfgP.bins.find(b => b.id === id) || {}).capKg; o[id] = { kg: values[id], productId: values[id] > 0 ? (P.jobOutputs(job).find(x => (x.bins || []).indexOf(id) >= 0) || {}).productId || null : null, kind: 'product', capKg: isNum(cap) ? cap : null, method }; return o; }, {}) });
   // ---- fila de alimentação (v1.6.0): silos de milho → silos de milho sujo; silos de produto ----
   const CEREAL_OF = { maize: 'Milho', wheat: 'Trigo', rice: 'Arroz' };
@@ -1475,7 +1487,7 @@ window.ProdUI = function (C) {
       startWarnings: r.warnings.filter(w => w.soft).map(w => ({ code: w.code, text: warnText(w) })),   // v2.6.0: a ordem arranca; os avisos ficam registados
       leader: String(f.leader).trim(), leaderCrew: crewOfRole(f.leaderRole, L.shiftOf(now()).day, L.shiftOf(now()).period)
     });
-    job.readings = [{ uid: newUid(), deviceId: S.deviceId, createdAt: new Date(now()).toISOString(), t: tms, crew: L.crewOfTime(tms), period: job.period, prodDay: job.prodDay, m0: job.m0, waterLh: job.waterLh, by: job.leader, kind: 'start' }];
+    job.readings = [{ uid: newUid(), deviceId: S.deviceId, createdAt: new Date(now()).toISOString(), t: tms, crew: job.crew || L.crewOfTime(tms), period: job.period, prodDay: job.prodDay, m0: job.m0, waterLh: job.waterLh, by: job.leader, kind: 'start' }];
     // fila de alimentação: transferências silo → silo de milho sujo, gravadas com a ordem (atómico com a ordem)
     const feedMoves = (feedAuto() ? [] : (r.calc.feedPlan || [])).filter(p => p.parts.length).map(p => {   // v2.8.0: depois da passagem a Grain-Mgt regista as descargas
       const sn = snapshot();
@@ -1740,6 +1752,8 @@ window.ProdUI = function (C) {
     if (sm.acts.length) lines.push(t('activities') + ': ' + sm.acts.map(a => t('at_' + (ACT.has(a.type) ? a.type : 'other')) + (a.floor ? ' ' + a.floor : '')).join('; '));
     return lines.join('\n');
   }
+  // Zhax 18-12-2026: registo do turno = turno gravado (prodDay + period); registos sem turno gravado, pela hora
+  const inShift = (x, ls, range) => x && x.prodDay && (x.period === 'D' || x.period === 'N') ? x.prodDay === ls.day && x.period === ls.period : isNum(x && x.t) && x.t >= range[0] && x.t < range[1];
   function shiftWorkbook(ls, sm, range) {
     const XLSX = window.XLSX, wb = XLSX.utils.book_new();
     const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name.slice(0, 31));
@@ -1754,14 +1768,14 @@ window.ProdUI = function (C) {
         (j.offRecipe || []).map(x => x.bin || x.silo).join(', ') + (j.offRecipeAuth ? ' (' + j.offRecipeAuth.by + ': ' + j.offRecipeAuth.reason + ')' : ''),
         P.jobOutputs(j).map(o => C.prodName(o.productId) + ' ' + (isNum(o.extraction) ? o.extraction + ' %' : '—') + ' · ' + (isNum(o.expectedKg) ? o.expectedKg + ' kg' : '—') + ' → ' + (o.bins || []).join('/')).join(' | '),
         isNum(j.extraction) ? j.extraction : '', isNum(j.expectedKg) ? j.expectedKg : '', isNum(j.actualKg) ? j.actualKg : '', j.closeNote || ''])]);
-    const mvs = (S.moves || []).filter(m => m.t >= range[0] && m.t < range[1]).sort((a, b) => a.t - b.t);
+    const mvs = (S.moves || []).filter(m => inShift(m, ls, range)).sort((a, b) => a.t - b.t);
     add(t('x_moves'), [[t('dateTime'), t('crew'), t('type'), t('dirtyBin'), t('silo'), 'kg', t('colour'), t('grade'), t('name')],
       ...[].concat(...mvs.map(m => m.type === 'EMPTY' ? [[C.fmtDT(m.t), m.crew, t('mv_EMPTY'), m.binId, '', m.bookKg, '', '', m.by]]
         : (m.parts || []).map(pt => [C.fmtDT(m.t), m.crew, t('mv_TRANSFER'), m.binId, pt.silo, pt.kg, pt.colour, gradeName(pt.grade), m.by])))]);
     add(t('dirtyBins'), [[t('dirtyBin'), t('fedBy'), t('capacityT'), 'kg', t('binContents')],
       ...(S.cfgP.dirtyBins || []).map(b => { const st = dirtyState(b.id); return [b.id, b.lines.join('/'), isNum(b.capKg) ? b.capKg : '', st.kg, compText(st.comps)]; })]);
     const rds = [];
-    (S.jobs || []).forEach(j => (j.readings || []).forEach(r => { if (r.t >= range[0] && r.t < range[1]) rds.push([C.fmtDT(r.t), r.crew, C.lineName(j.lineId), prodNames(j), r.m0, j.m1, r.waterLh, r.over ? t('overDampener') : '', r.by, r.kind === 'start' ? t('atStart') : '']); }));
+    (S.jobs || []).forEach(j => (j.readings || []).forEach(r => { if (inShift(r, ls, range)) rds.push([C.fmtDT(r.t), r.crew, C.lineName(j.lineId), prodNames(j), r.m0, j.m1, r.waterLh, r.over ? t('overDampener') : '', r.by, r.kind === 'start' ? t('atStart') : '']); }));
     add(t('maizeMoisture'), [[t('dateTime'), t('crew'), t('line'), t('product'), t('maizeMoistureCol') + ' %', t('m1') + ' %', t('waterRate') + ' (L/h)', '', t('name'), ''], ...rds]);
     add(t('issues'), [[t('dateTime'), t('crew'), t('line'), t('downtimeCode'), t('codeName'), t('codeNamePt'), 'Tier 3', t('oeeTreat'), t('equipment'), t('issueDesc'), t('downtimeMin'), t('actionCol'), t('status'), t('reportedBy'), t('closedAt'), t('resolution')],
       ...sm.issues.map(i => { const d = i.codeInfo || P.findCode(i.code, codes()) || {}; return [C.fmtDT(i.t), i.crew, i.lineId ? C.lineName(i.lineId) : '', i.code || '', d.name || '', d.namePt || '', d.tier3 || '', d.oee ? t('oee_' + d.oee) : '', i.equipment, i.description,
@@ -1771,7 +1785,7 @@ window.ProdUI = function (C) {
     add(t('activities'), [[t('dateTime'), t('crew'), t('line'), t('activityType'), t('floor'), t('qtyKg'), t('bags'), t('startTime'), t('endTime'), t('product'), t('description'), t('doneBy')],
       ...sm.acts.map(a => [C.fmtDT(a.t), a.crew, a.lineId ? C.lineName(a.lineId) : '', t('at_' + (ACT.has(a.type) ? a.type : 'other')), a.floor || '', isNum(a.qtyKg) ? a.qtyKg : '', isNum(a.bags) ? a.bags : '', a.startTime || '', a.endTime || '',
         a.productId ? C.prodName(a.productId) : '', a.description || '', a.by])]);
-    const qa = L.effective(S.samples).filter(s => s.t >= range[0] && s.t < range[1] && (s.decision === 'warn' || s.decision === 'reject')).sort((a, b) => a.t - b.t);
+    const qa = L.effective(S.samples).filter(s => inShift(s, ls, range) && (s.decision === 'warn' || s.decision === 'reject')).sort((a, b) => a.t - b.t);
     add(t('x_alerts'), [[t('dateTime'), t('line'), t('product'), t('decision'), t('failures')],
       ...qa.map(s => [C.fmtDT(s.t), C.lineName(s.lineId), C.prodName(s.productId), C.decLabel(s.decision), s.failures.map(f => C.anyLabel(f.param, C.product(s.productId)) + '=' + (f.value === 'abn' ? t('abnormal') : f.value)).join('; ')])]);
     // v2.7.0: login e logout do turno, leituras das balanças e % do objectivo do dia
@@ -1803,13 +1817,13 @@ window.ProdUI = function (C) {
   function shiftSummaryRows(ls, sm, range) {
     const nd = t('noData'), v = x => isNum(x) ? x : nd;
     const li = shiftRec('login', ls.day, ls.period), lo = shiftRec('logout', ls.day, ls.period);
-    const smp = L.effective(S.samples).filter(s => s.t >= range[0] && s.t < range[1]);
+    const smp = L.effective(S.samples).filter(s => inShift(s, ls, range));
     const dec = {}; smp.forEach(s => { dec[s.decision] = (dec[s.decision] || 0) + 1; });
     const qs = P.measureStats(smp, L.PARAMS);
     const mq = P.effectiveLog(S.shiftLog).filter(x => x.kind === 'maizeQc' && x.prodDay === ls.day && x.period === ls.period);
     const mqKeys = []; Object.keys(P.MZQC_STAGES).forEach(st => P.MZQC_STAGES[st].nums.forEach(k => { if (mqKeys.indexOf(k) < 0) mqKeys.push(k); }));
     const ms = P.measureStats(mq.map(x => ({ values: x })), mqKeys);
-    const outs = (S.binEvents || []).filter(e => e.type === 'OUT' && e.t >= range[0] && e.t < range[1]);
+    const outs = (S.binEvents || []).filter(e => e.type === 'OUT' && inShift(e, ls, range));
     const R = [[t('x_summary') + ' · ' + t('waShiftTitle', { d: ls.day, s: t('shift_' + ls.period) })], [],
       [t('shiftLeader'), li ? li.leader || nd : nd], [t('crew'), li ? li.crew || nd : nd],
       [t('loginTitle'), li ? C.fmtDT(li.t) : t('notDone')], [t('logoutTitle'), lo ? C.fmtDT(lo.t) : t('notDone')], [],
@@ -1902,15 +1916,20 @@ window.ProdUI = function (C) {
   function holdIssues() { const H = holds(); return Object.keys(H).map(id => t('holdIssue', { b: id, r: H[id].reason })); }
   // Zhax 15-12-2026: reconciliação diária da fuba que saiu das bins de produto (abertura + entrada − saída = esperado; fecho; diferença)
   function fubaCard() {
-    const day = S.fbDay || L.prodDay(now()), [s0, s1] = L.prodDayRange(day);
-    const R = P.fubaDay({ cfgP: S.cfgP, stocks: S.stocks, binEvents: S.binEvents, log: S.shiftLog, startMs: s0, endMs: s1, day });
+    // Zhax 18-12-2026: transferida = quantidade do dia anterior + produzido (OEE) − quantidade de hoje (leitura de hoje).
+    // O dia escolhido é o da leitura de hoje; o cálculo é do dia de produção anterior. Produzido: SCADA/OEE do pipeline
+    // (production-plan.json → produced); sem ele, as balanças Flour 1 + Flour 2 dos logouts.
+    const today = S.fbDay || L.prodDay(now()), day = P.dayBefore(today), [s0, s1] = L.prodDayRange(day);
+    const pr = ((C.plan() || {}).produced || {})[day], oee = pr && isNum(pr.fubaKg) ? pr.fubaKg : null;
+    const R = P.fubaDay({ cfgP: S.cfgP, stocks: S.stocks, binEvents: S.binEvents, log: S.shiftLog, startMs: s0, endMs: s1, day, producedKg: oee });
+    const src = oee !== null ? (pr.source || 'OEE') : isNum(R.produced) ? t('fbScales') : null;
     const kg = v => isNum(v) ? fmtKg(v) + ' kg' : esc(t('noData')), sg = v => isNum(v) ? (v > 0 ? '+' : '') + fmtKg(v) + ' kg' : esc(t('noData'));
     const dl = d => t('dest_' + d) === 'dest_' + d ? d : t('dest_' + d);
-    return `<section class="card"><h3>${esc(t('fbTitle'))}</h3><label class="fld">${esc(t('prodDay'))}<input type="date" id="fbDay" value="${esc(day)}"></label>
+    return `<section class="card"><h3>${esc(t('fbTitle'))}</h3><label class="fld">${esc(t('fbToday'))}<input type="date" id="fbDay" value="${esc(today)}"></label>
       <p class="sub">${esc(t('fbNote', { a: day, b: R.next }))}</p>
       <div class="tablewrap"><table class="tbl">
         <tr><td>${esc(t('fbOpen'))} <small>(${esc(day)})</small></td><td>${kg(R.open)}</td></tr>
-        <tr><td>${esc(t('fbProduced'))}</td><td>+ ${kg(R.produced)}</td></tr>
+        <tr><td>${esc(t('fbProduced'))} <small>(${esc(day)}${src ? ' · ' + esc(src) : ''})</small></td><td>+ ${kg(R.produced)}</td></tr>
         <tr><td>${esc(t('fbClose'))} <small>(${esc(R.next)})</small></td><td>− ${kg(R.close)}</td></tr>
         <tr><td><b>${esc(t('fbTransferred'))}</b></td><td><b>${kg(R.transferred)}</b></td></tr>
         <tr><td>${esc(t('fbRecorded'))} <small>(${R.recordedN})</small></td><td>${kg(R.recorded)}</td></tr>
@@ -2462,5 +2481,5 @@ window.ProdUI = function (C) {
     return null;
   }
   const newRec = tms => base(tms);
-  return { weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, stockDue, uploadIssue, newRec };
+  return { sessionShift, shiftFields, weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, stockDue, uploadIssue, newRec };
 };
