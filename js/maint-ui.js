@@ -29,7 +29,7 @@ window.MaintUI = function (C) {
       rfBig: 'REESTRIAGEM', rcBig: 'TROCA DE ROLOS', invTitle: 'Inventário de consumíveis', invAuto: 'O consumo registado (consumíveis e material usado nos trabalhos) sai do stock automaticamente. Só conta se o nome e a unidade forem os do catálogo.', usedQty: 'consumido', inStock: 'Em stock', required: 'Necessário', heldPct: '% do necessário', addQty: 'Entrada (+)', subQty: 'Saída (−)',
       moveQty: 'Quantidade', ordersT: 'Encomendas', newOrder: 'Nova encomenda', ordName: 'Nome', ordDescr: 'Descrição', glose: 'N.º Glose', invNone: 'Catálogo vazio: junte artigos no Catálogo (em baixo).', reqOnlyTop: 'Necessário: PIN.',
       techs: 'N.º de técnicos', eta: 'Hora prevista de fim', consUsed: 'Consumíveis', overdueTitle: 'Preventiva em atraso', intervention: 'Intervenção feita',
-      rfTitle: 'Reestriagem de rolos', rcTitle: 'Troca de rolos', rfAwait: 'Rolos à espera de reestriagem', specFull: 'Especificação da passagem (tabela de estrias)', spLen: 'Comprimento', spDia: 'Diâmetro nominal', spFlutes: 'Estrias', spAngle: 'Ângulo', spSpiral: 'Espiral', spLand: 'Patamar', spPos: 'Posição', spRpm: 'RPM', spRatio: 'Relação', spKw: 'Motor kW', rfFluting: 'Rolos em reestriagem', rfTest: 'Teste depois da reestriagem', rfDone: 'Testados',
+      rfTitle: 'Reestriagem de rolos', rcTitle: 'Troca de rolos', rfAwait: 'Rolos à espera de reestriagem', poImport: 'Importar ordem de compra (PDF)', poImportNote: 'PDF da Ordem de Compra com texto (não digitalizada): cada artigo passa a uma encomenda depois de conferir.', poNo: 'Ordem de compra', poDup: 'Atenção: esta ordem de compra já foi importada.', poWarn: 'Avisos da leitura', poArt: 'Artigo', poDelivery: 'Entrega', poPrice: 'Preço unit.', poTotal: 'Total líquido', poTotalDoc: 'Total do documento (com IVA)', poNote: 'A encomenda não muda o stock; o stock muda quando o material chega (±).', poInCat: 'no catálogo', poFail: 'Não foi possível ler o PDF (tem de ter texto, não pode ser digitalizado).', poNoLines: 'Não encontrei artigos no PDF.', poSaved: '{n} encomenda(s) gravada(s)', specFull: 'Especificação da passagem (tabela de estrias)', spLen: 'Comprimento', spDia: 'Diâmetro nominal', spFlutes: 'Estrias', spAngle: 'Ângulo', spSpiral: 'Espiral', spLand: 'Patamar', spPos: 'Posição', spRpm: 'RPM', spRatio: 'Relação', spKw: 'Motor kW', rfFluting: 'Rolos em reestriagem', rfTest: 'Teste depois da reestriagem', rfDone: 'Testados',
       rollId: 'ID do rolo', spec: 'Especificação', diameter: 'Diâmetro (mm)', rollState: 'Estado', rs_normal: 'Normal', rs_bad: 'Mau', rs_discard: 'Abater', rfAdd: 'Juntar rolo',
       rfStart: 'Iniciar', rfEnd: 'Terminar', startedAt: 'Início', finishedAt: 'Fim', careResult: 'Resultado', cr_excellent: 'Excelente', cr_ok: 'OK', cr_bad: 'Mau', cr_redo: 'Refazer', rfTestBtn: 'Registar teste',
       rfPick: 'Rolos a reestriar neste turno', rcPick: 'Trocas a fazer neste turno', rcPlanned: 'Trocas planeadas', rcWorking: 'Em troca', rcResolved: 'Feitas', rcAdd: 'Planear troca', passage: 'Passagem',
@@ -94,7 +94,7 @@ window.MaintUI = function (C) {
       rfBig: 'RE-FLUTING', rcBig: 'ROLL CHANGE', invTitle: 'Consumables inventory', invAuto: 'Recorded usage (consumables and material used on jobs) comes off stock automatically. It only counts when the name and unit match the catalogue.', usedQty: 'used', inStock: 'In stock', required: 'Required', heldPct: '% of required', addQty: 'Add (+)', subQty: 'Remove (−)',
       moveQty: 'Quantity', ordersT: 'Orders', newOrder: 'New order', ordName: 'Name', ordDescr: 'Description', glose: 'Glose no.', invNone: 'Catalogue empty: add items in the Catalogue (below).', reqOnlyTop: 'Required: only with a Supervisor-or-above PIN.',
       techs: 'No. of technicians', eta: 'Estimated finish time', consUsed: 'Consumables', overdueTitle: 'Overdue preventive', intervention: 'Intervention done',
-      rfTitle: 'Roll fluting', rcTitle: 'Roll change', rfAwait: 'Rolls awaiting fluting', specFull: 'Passage specification (fluting table)', spLen: 'Length', spDia: 'Nominal diameter', spFlutes: 'Flutes', spAngle: 'Angle', spSpiral: 'Spiral', spLand: 'Land', spPos: 'Position', spRpm: 'RPM', spRatio: 'Ratio', spKw: 'Motor kW', rfFluting: 'Rolls being fluted', rfTest: 'Test after fluting', rfDone: 'Tested',
+      rfTitle: 'Roll fluting', rcTitle: 'Roll change', rfAwait: 'Rolls awaiting fluting', poImport: 'Import purchase order (PDF)', poImportNote: 'Purchase order PDF with text (not a scan): each item becomes an order after you check it.', poNo: 'Purchase order', poDup: 'Note: this purchase order was already imported.', poWarn: 'Reading warnings', poArt: 'Article', poDelivery: 'Delivery', poPrice: 'Unit price', poTotal: 'Net total', poTotalDoc: 'Document total (with VAT)', poNote: 'An order does not change the stock; the stock changes when the material arrives (±).', poInCat: 'in catalogue', poFail: 'Could not read the PDF (it must have text, not be a scan).', poNoLines: 'No items found in the PDF.', poSaved: '{n} order(s) saved', specFull: 'Passage specification (fluting table)', spLen: 'Length', spDia: 'Nominal diameter', spFlutes: 'Flutes', spAngle: 'Angle', spSpiral: 'Spiral', spLand: 'Land', spPos: 'Position', spRpm: 'RPM', spRatio: 'Ratio', spKw: 'Motor kW', rfFluting: 'Rolls being fluted', rfTest: 'Test after fluting', rfDone: 'Tested',
       rollId: 'Roll ID', spec: 'Specification', diameter: 'Diameter (mm)', rollState: 'State', rs_normal: 'Normal', rs_bad: 'Bad', rs_discard: 'Discard', rfAdd: 'Add roll',
       rfStart: 'Start', rfEnd: 'Finish', startedAt: 'Started', finishedAt: 'Finished', careResult: 'Result', cr_excellent: 'Excellent', cr_ok: 'OK', cr_bad: 'Bad', cr_redo: 'Re-do', rfTestBtn: 'Record test',
       rfPick: 'Rolls to flute this shift', rcPick: 'Changes to do this shift', rcPlanned: 'Planned changes', rcWorking: 'Being changed', rcResolved: 'Done', rcAdd: 'Plan a change', passage: 'Passage',
@@ -762,8 +762,48 @@ window.MaintUI = function (C) {
     const ord = `${fo ? `<div class="mt-box"><div class="grid2">${fld(t('ordName'), inp('name', fo.name, 'list="mtItems"'), 1)}${fld(t('qty'), inp('qty', fo.qty, 'inputmode="decimal"'), 1)}${fld(t('glose'), inp('glose', fo.glose))}</div>
         ${fld(t('ordDescr'), area('descr', fo.descr))}${fld(t('comments'), area('comment', fo.comment))}${byF(fo)}${saveBtns('saveorder')}</div>` : st.form ? '' : `<button type="button" class="btn primary" data-mact="new" data-v="consOrder">＋ ${esc(t('newOrder'))}</button>`}
       <div style="overflow-x:auto"><table class="mt-t"><tr><td><b>${esc(t('ordName'))}</b></td><td><b>${esc(t('ordDescr'))}</b></td><td><b>${esc(t('qty'))}</b></td><td><b>${esc(t('glose'))}</b></td><td><b>${esc(t('comments'))}</b></td></tr>
-        ${O.map(o => `<tr><td>${esc(o.name)}<div class="mt-sub">${esc(ddmm(o.date))}</div></td><td>${esc(o.descr || '')}</td><td class="mt-n">${esc(nf(o.qty))}</td><td>${esc(o.glose || '—')}</td><td>${esc(o.comment || '')}<div>${voidBox(o.uid)}</div></td></tr>`).join('') || `<tr><td colspan="5">—</td></tr>`}</table></div>`;
-    return `<section class="card"><h3>${esc(t('invTitle'))}</h3><p class="mt-sub">${esc(t('invAuto'))}</p>${inv}</section><section class="card"><h3>${esc(t('ordersT'))}</h3>${ord}</section>`;
+        ${O.map(o => `<tr><td>${esc(o.name)}<div class="mt-sub">${esc(ddmm(o.date))}${o.poNo ? ' · ' + esc(t('poNo')) + ' ' + esc(o.poNo) : ''}</div></td><td>${esc(o.descr || '')}</td><td class="mt-n">${esc(nf(o.qty))}</td><td>${esc(o.glose || '—')}</td><td>${esc(o.comment || '')}<div>${voidBox(o.uid)}</div></td></tr>`).join('') || `<tr><td colspan="5">—</td></tr>`}</table></div>`;
+    return `<section class="card"><h3>${esc(t('invTitle'))}</h3><p class="mt-sub">${esc(t('invAuto'))}</p>${inv}</section><section class="card"><h3>${esc(t('ordersT'))}</h3>${poBox()}${ord}</section>`;
+  }
+  // Zhax 18-12-2026: importar uma Ordem de Compra (PDF com texto) → uma encomenda por artigo, depois de conferir
+  function poBox() {
+    const f = st.form;
+    if (f && f.kind === 'poImport') {
+      const P = f.po, dup = M.orders(st.entries).some(o => o.poNo && o.poNo === P.poNo);
+      const money = v => v === null || v === undefined ? '—' : esc(Number(v).toLocaleString(C.lang() === 'pt' ? 'pt-PT' : 'en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      return `<div class="mt-box"><p><b>${esc(t('poNo'))}:</b> ${esc(P.poNo || '—')} · ${esc(ddmm(P.date))} · ${esc(P.supplier || '—')}${P.extDoc ? ' · ' + esc(P.extDoc) : ''}</p>
+        ${dup ? `<p class="mt-bad">${esc(t('poDup'))}</p>` : ''}${P.warnings.length ? `<p class="mt-sub">${esc(t('poWarn'))}: ${esc(P.warnings.join(', '))}</p>` : ''}
+        <div style="overflow-x:auto"><table class="mt-t"><tr><td></td><td><b>${esc(t('poArt'))}</b></td><td><b>${esc(t('ordName'))}</b></td><td><b>${esc(t('qty'))}</b></td><td><b>${esc(t('poDelivery'))}</b></td><td><b>${esc(t('poPrice'))}</b></td><td><b>${esc(t('poTotal'))}</b></td></tr>
+        ${P.lines.map((x, i) => `<tr><td><input type="checkbox" data-mf="sel_${i}" ${f['sel_' + i] !== false ? 'checked' : ''}></td><td>${esc(x.article)}</td><td>${esc(x.description)}${catMatch(x) ? `<div class="mt-sub">✓ ${esc(t('poInCat'))}: ${esc(catMatch(x).name)}</div>` : ''}</td><td class="mt-n">${esc(nf(x.qty))} ${esc(x.unit || '')}</td><td>${esc(ddmm(x.delivery))}</td><td class="mt-n">${money(x.unitPrice)}</td><td class="mt-n">${money(x.total)}</td></tr>`).join('') || `<tr><td colspan="7">—</td></tr>`}</table></div>
+        <p class="mt-sub">${esc(t('poTotalDoc'))}: ${money(P.total)} ${esc(P.currency || '')} · ${esc(t('poNote'))}</p>${byF(f)}${saveBtns('savepo')}</div>`;
+    }
+    return st.form ? '' : `<label class="btn">📄 ${esc(t('poImport'))}<input type="file" id="poFile" accept="application/pdf,.pdf" hidden></label><p class="mt-sub">${esc(t('poImportNote'))}</p>`;
+  }
+  const catMatch = x => { const k = v => String(v || '').toLowerCase().replace(/\s+/g, ' ').trim(); return M.consCatalog(st.entries).find(c => k(c.name) === k(x.description)) || null; };
+  async function poRead(file) {
+    if (!window.POImport) return C.toast(t('poFail'));
+    try {
+      const P = window.POImport.parsePO(await window.POImport.readPdf(file));
+      if (!P.lines.length) return C.toast(t('poNoLines'));
+      st.form = { kind: 'poImport', po: P, by: C.operator ? C.operator() : '' }; C.render();
+    } catch (e) { C.toast(t('poFail')); }
+  }
+  document.addEventListener('change', e => { if (e.target && e.target.id === 'poFile' && e.target.files && e.target.files[0]) { poRead(e.target.files[0]); e.target.value = ''; } });
+  async function savePo() {
+    const f = st.form, P = f.po, pick = P.lines.filter((x, i) => f['sel_' + i] !== false && x.qty > 0);
+    if (!pick.length) return errs(['qty']);
+    const s = sh(), now = Date.now();
+    try {
+      for (const x of pick) {
+        const c = catMatch(x);
+        await C.add({ prodDay: s.day, period: s.period, shift: s.day + '/' + s.period, crew: C.crewOf(s.day, s.period), t: now, date: today(), time: hhmm(now),
+          kind: 'consOrder', name: x.description, descr: [x.article, x.refs.join(' · ')].filter(Boolean).join(' · '), qty: x.qty, glose: '', comment: [P.supplier, x.delivery ? t('poDelivery') + ' ' + ddmm(x.delivery) : ''].filter(Boolean).join(' · '),
+          itemId: c ? c.itemId : null, poNo: P.poNo, poDate: P.date || null, supplier: P.supplier, extDoc: P.extDoc || null, article: x.article, unit: x.unit, delivery: x.delivery || null,
+          unitPrice: x.unitPrice, lineTotal: x.total, currency: P.currency || null, costCentre: x.costCentre || null, source: 'pdf', by: f.by });
+      }
+    } catch (e) { C.toast(t('saveFailed')); return; }
+    if (f.by) C.setOperator(f.by);
+    st.form = null; await reload(); C.toast(t('poSaved', { n: pick.length })); C.render();
   }
   async function saveMove() {
     const f = st.form, q = M.num(f.qty), d = q === null || isNaN(q) ? null : (f.dir === '-' ? -Math.abs(q) : Math.abs(q));
@@ -867,7 +907,7 @@ window.MaintUI = function (C) {
     } catch (e) { C.toast(t('saveFailed')); return; }
     await save({ kind: 'shift', tasks, notes: f.notes.trim(), by: f.by.trim() }, jobs.length ? t('saved') + ' ' + t('pmJobsPlanned', { n: jobs.length }) : null);
   }
-  const SAVE = { savemove: saveMove, saveorder: saveOrder, savesecin: saveSecIn, savesecout: saveSecOut, saverfawait: saveRfAwait, saverfstart: saveRfStart, saverfend: saveRfEnd, saverfcare: saveRfCare,
+  const SAVE = { savemove: saveMove, saveorder: saveOrder, savepo: savePo, savesecin: saveSecIn, savesecout: saveSecOut, saverfawait: saveRfAwait, saverfstart: saveRfStart, saverfend: saveRfEnd, saverfcare: saveRfCare,
     savercplan: saveRcPlan, savercwork: saveRcWork, savercdone: saveRcDone, saveshift: saveShift, saveitem: saveItem,
     savestop: saveStop, savework: saveWork, savepm: savePm, savepmup: savePmUp, saverchk: saveRollCheck, saverchg: saveRollChange, savecons: saveCons,
     savebrush: saveBrush, savemeas: saveMeasure, saverset: saveRollSet, savenote: saveNote, savepmdone: savePmDone };

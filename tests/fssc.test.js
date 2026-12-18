@@ -170,3 +170,18 @@ console.log('fssc: ' + n + ' testes OK');
   assert.strictEqual(P.reqs.done, 0);
   console.log('fssc MTD/acções em aberto: OK');
 }
+
+// Zhax 18-12-2026: correcção de uma reclamação gravada (o último complaintEdit manda; o ID fica o do registo original)
+{
+  const c = { uid: 'abcd1234', kind: 'complaint', t: 1, received: '2026-12-11', customer: 'Cliente X', ref: 'RC/1', product: 'Fuba 1 · Amarelo', lot: 'L1', reason: 'foreign', description: 'd', foodSafety: false, owner: 'Chief Miller', due: '2026-12-18', by: 'Chief Miller' };
+  const e1 = { uid: 'e1', kind: 'complaintEdit', t: 2, complaintUid: 'abcd1234', reason: 'quality', editReason: 'tipo errado', by: 'Chief Miller' };
+  const e2 = { uid: 'e2', kind: 'complaintEdit', t: 3, complaintUid: 'abcd1234', received: '2026-12-10', editReason: 'data', by: 'Head Miller' };
+  const L = F.complaints([c, e1, e2], '2026-12-18');
+  assert.strictEqual(L[0].complaint.reason, 'quality'); assert.strictEqual(L[0].complaint.received, '2026-12-10');
+  assert.strictEqual(L[0].id, 'RC-261211-ABCD'); assert.strictEqual(L[0].edits.length, 2);
+  assert.deepStrictEqual(F.validateComplaintEdit({ reason: 'quality', editReason: '', by: 'x' }, c), ['editReason']);
+  assert.deepStrictEqual(F.validateComplaintEdit({ reason: 'bad', editReason: 'r', by: 'x' }, c), ['reason']);
+  const L2 = F.complaints([c, e1, { uid: 'v', kind: 'void', voids: 'e1', t: 4 }], '2026-12-18');
+  assert.strictEqual(L2[0].complaint.reason, 'foreign');
+  console.log('fssc correcção de reclamação: OK');
+}
