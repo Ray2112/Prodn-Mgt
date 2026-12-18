@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.34.0';
+  const VERSION = '2.35.0';
   const DECISIONS = ['record', 'accept', 'warn', 'reject'];   // ordem de gravidade
   const RANK = { record: 0, accept: 1, warn: 2, reject: 3 };
   const CREWS = ['A', 'B', 'C', 'D'];
@@ -313,12 +313,15 @@
     const sum = arr.reduce((a, b) => a + b, 0);
     return { n: arr.length, avg: Math.round(sum / arr.length * 100) / 100, min: Math.min(...arr), max: Math.max(...arr) };
   }
+  // Zhax 18-12-2026: o turno gravado no registo (login → logout) manda; registos antigos sem turno, pela hora
+  const recDay = x => (x && typeof x.prodDay === 'string' && x.prodDay) || prodDay(x.t);
+  const recPeriod = x => (x && (x.period === 'D' || x.period === 'N') && x.period) || shiftOf(x.t).period;
   function dayReport(day, allSamples, holds, cfg) {
     const [s, e] = prodDayRange(day);
-    const samples = effective(allSamples).filter(x => x.t >= s && x.t < e).sort((a, b) => a.t - b.t);
+    const samples = effective(allSamples).filter(x => recDay(x) === day).sort((a, b) => a.t - b.t);
     const groups = {};
     samples.forEach(x => {
-      const k = x.lineId + '|' + x.productId + '|' + shiftOf(x.t).period;
+      const k = x.lineId + '|' + x.productId + '|' + recPeriod(x);
       (groups[k] = groups[k] || []).push(x);
     });
     const summary = Object.keys(groups).sort().map(k => {
@@ -343,7 +346,7 @@
   function shiftReport(r, period) {
     if (period !== 'D' && period !== 'N') return r;
     const mid = r.start + 12 * 3600000, s = period === 'D' ? r.start : mid, e = period === 'D' ? mid : r.end;
-    const samples = r.samples.filter(x => x.t >= s && x.t < e);
+    const samples = r.samples.filter(x => recPeriod(x) === period);
     return Object.assign({}, r, { start: s, end: e, period, samples, summary: r.summary.filter(g => g.period === period),
       holds: r.holds.filter(h => h.openedAt < e && (!h.closedAt || h.closedAt >= s)), alerts: samples.filter(x => x.decision === 'warn' || x.decision === 'reject'),
       totals: { n: samples.length, accept: samples.filter(x => x.decision === 'accept').length, warn: samples.filter(x => x.decision === 'warn').length, reject: samples.filter(x => x.decision === 'reject').length } });
@@ -512,7 +515,7 @@
   }
   const api = { openQcWarnings, isLateEntry, LATE_ENTRY_MIN, MAX_BACK_DAYS, VERSION, DECISIONS, RANK, CREWS, MILL_TYPES, PHYSICAL, COLOUR_SCALE, PARAMS, EXTRA, UNITS, FREQS,
     defaultProducts, defaultConfig, num, pct, evalParam, hasLimits, evaluateSample, worst,
-    prodDay, prodDayRange, shiftOf, ymd, dueStatus, newHold, holdAfterSample, addHoldAction,
+    prodDay, prodDayRange, shiftOf, recDay, recPeriod, ymd, dueStatus, newHold, holdAfterSample, addHoldAction,
     effective, validateLimit, limitDiff, dayReport, shiftReport, validBackup, findProduct,
     QC_KEYED, newId, shortId, qcUpgradeKeys, CREW_CYCLE, crewOfTime, CONTRACT_VERSION, stampContract, normalizeReadings,
     LIMITS_MASTER_APP, limitsMasterFile, validLimitsMaster, limitsVersionStatus, applyLimitsMaster };

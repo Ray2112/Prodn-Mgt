@@ -242,8 +242,8 @@
   }
   function lineStatus(lineId) {
     if (!lineRun(lineId).running) return 'idle';
-    const sh = L.shiftOf(Date.now());
-    const last = lineSamples(lineId).filter(s => s.t >= sh.start).sort((a, b) => b.t - a.t)[0];
+    const sh = shiftFieldsFor(Date.now());
+    const last = lineSamples(lineId).filter(s => L.recDay(s) === sh.prodDay && L.recPeriod(s) === sh.period).sort((a, b) => b.t - a.t)[0];
     if (!last) return 'nodata';
     return last.decision === 'warn' || last.decision === 'reject' ? 'warn' : 'ok';
   }
@@ -485,9 +485,11 @@
   // wsl (Zhax, 03-12-2026): a amostra horária pode ir para várias bins; a lista cresce durante o turno
   // (cada amostra nova começa com as bins da última amostra da mesma linha no turno; «+ Juntar bin» acrescenta)
   const sampleBins = s => !s ? [] : (s.binIds && s.binIds.length ? s.binIds : s.binId ? [s.binId] : []).slice();
+  // Zhax 18-12-2026: turno aberto (login sem logout) manda; sem turno aberto, pela hora
+  const shiftFieldsFor = tms => PU && PU.shiftFields ? PU.shiftFields(tms) : { prodDay: L.prodDay(tms), period: L.shiftOf(tms).period, crew: L.crewOfTime(tms) };
   function shiftBins(lineId) {
-    const sh = L.shiftOf(Date.now());
-    const last = L.effective(S.samples).filter(s => s.lineId === lineId && s.prodDay === sh.day && s.period === sh.period).sort((a, b) => b.t - a.t)[0];
+    const sh = shiftFieldsFor(Date.now());
+    const last = L.effective(S.samples).filter(s => s.lineId === lineId && s.prodDay === sh.prodDay && s.period === sh.period).sort((a, b) => b.t - a.t)[0];
     return sampleBins(last);
   }
   function formEval() {
@@ -495,17 +497,17 @@
     return prod ? L.evaluateSample(prod, S.form.values, S.form.physical) : null;
   }
   function daySamples() {
-    const day = L.prodDay(Date.now()), [a, b] = L.prodDayRange(day);
+    const day = shiftFieldsFor(Date.now()).prodDay;
     const superseded = new Set(S.samples.filter(x => x.correctsId).map(x => x.correctsId));
-    const list = S.samples.filter(x => x.t >= a && x.t < b).sort((x, y) => y.t - x.t);
+    const list = S.samples.filter(x => L.recDay(x) === day).sort((x, y) => y.t - x.t);
     return `<details class="card"><summary><b>${esc(t('samplesToday'))} (${list.length})</b></summary>${list.length ? list.map(x => recItem(x, superseded.has(x.id))).join('') : `<p class="sub">${esc(t('noRecords'))}</p>`}</details>`;
   }
   // v2.23.0 (Zhax, 26-11-2026): verificações horárias em baixo, a acumular, com a média acumulada de cada parâmetro (por produto)
   function hourlyTable() {
     const isNum = x => typeof x === 'number' && isFinite(x);
-    const day = L.prodDay(Date.now()), [a, b] = L.prodDayRange(day);
+    const day = shiftFieldsFor(Date.now()).prodDay;
     const sup = new Set(S.samples.filter(x => x.correctsId).map(x => x.correctsId));
-    const list = S.samples.filter(x => x.t >= a && x.t < b && !sup.has(x.id)).sort((x, y) => x.t - y.t);
+    const list = S.samples.filter(x => L.recDay(x) === day && !sup.has(x.id)).sort((x, y) => x.t - y.t);
     const byP = {}; list.forEach(x => { (byP[x.productId] = byP[x.productId] || []).push(x); });
     const ids = Object.keys(byP);
     if (!ids.length) return `<section class="card"><h3>${esc(t('hourlyTitle'))}</h3><p class="sub">${esc(t('noRecords'))}</p></section>`;
@@ -603,9 +605,11 @@
     const bins = (f.binIds || []).filter(Boolean);
     if (!f.fubaType || !bins.length) return toast(t('fillFields') + ': ' + [!f.fubaType ? t('fubaType') : '', !bins.length ? t('destBins') : ''].filter(Boolean).join(', '));
     if (ev.errors.length) return toast(ev.errors.some(e => e.code === 'empty') ? t('enterValues') : ev.errors.some(e => e.code === 'incomplete') ? t('physIncomplete') : t('fixInvalid'));
+    const orig = f.correctsId ? S.samples.find(x => x.id === f.correctsId) : null;   // correcção fica no turno da amostra original
+    const sf = orig && orig.prodDay && orig.period ? { prodDay: orig.prodDay, period: orig.period, crew: orig.crew } : shiftFieldsFor(tms);
     const sample = {
-      t: tms, savedAt: Date.now(), lineId: f.lineId, productId: f.productId, crew: L.crewOfTime(tms), period: L.shiftOf(tms).period,
-      prodDay: L.prodDay(tms), operator: String(f.operator).trim(), values: ev.values, physical: ev.physical,
+      t: tms, savedAt: Date.now(), lineId: f.lineId, productId: f.productId, crew: sf.crew, period: sf.period,
+      prodDay: sf.prodDay, operator: String(f.operator).trim(), values: ev.values, physical: ev.physical,
       results: ev.results, decision: ev.decision, failures: ev.failures, notes: String(f.notes || '').trim(),
       limits: JSON.parse(JSON.stringify(prod.limits)), millType: S.cfg.millType, limitsVersion: S.cfg.limitsVersion || null,
       fubaType: f.fubaType, binId: bins[0], binIds: bins   // binId = a primeira (compatível com registos antigos)
@@ -702,10 +706,10 @@
       const m = r.msg;
       try {
         if (r.kind === 'sample') {
-          const prod = product(r.productId), ev = r.ev, tms = r.t;
+          const prod = product(r.productId), ev = r.ev, tms = r.t, sfw = shiftFieldsFor(tms);
           const sample = {
-            t: tms, savedAt: Date.now(), lineId: w.lineId, productId: r.productId, crew: L.crewOfTime(tms), period: L.shiftOf(tms).period,
-            prodDay: L.prodDay(tms), operator: String(w.operator).trim(), values: ev.values, physical: ev.physical,
+            t: tms, savedAt: Date.now(), lineId: w.lineId, productId: r.productId, crew: sfw.crew, period: sfw.period,
+            prodDay: sfw.prodDay, operator: String(w.operator).trim(), values: ev.values, physical: ev.physical,
             results: ev.results, decision: ev.decision, failures: ev.failures, notes: '',
             limits: JSON.parse(JSON.stringify(prod.limits)), millType: S.cfg.millType, limitsVersion: S.cfg.limitsVersion || null,
             source: 'whatsapp', sourceText: m.raw, instrument: m.equipment || null, sourceSender: m.header ? m.header.sender : null,
@@ -721,8 +725,8 @@
         } else if (r.kind === 'maize') {
           const j = (S.jobs || []).find(x => x.uid === r.jobUid);
           const calc = r.dry !== null && j.status === 'running' ? window.Prod.readingCalc(j, r.dry, S.cfgP) : null;
-          const sh = L.shiftOf(r.t);
-          const rd = { uid: crypto.randomUUID(), deviceId: S.deviceId, createdAt: new Date().toISOString(), t: r.t, crew: L.crewOfTime(r.t), period: sh.period, prodDay: sh.day,
+          const sh = shiftFieldsFor(r.t);
+          const rd = { uid: crypto.randomUUID(), deviceId: S.deviceId, createdAt: new Date().toISOString(), t: r.t, crew: sh.crew, period: sh.period, prodDay: sh.prodDay,
             m0: r.dry, mTempered: r.wet, waterLh: calc && !calc.error ? calc.waterLh : null, over: !!(calc && calc.over), by: String(w.operator).trim(),
             kind: 'lab', source: 'whatsapp', sourceText: m.raw, instrument: m.equipment || null };
           await DB.put('jobs', Object.assign({}, j, { readings: (j.readings || []).concat([rd]) }));
@@ -1384,14 +1388,14 @@
     MU = window.MaintUI({ lang: () => S.lang, esc, toast, render,
       load: () => DB.all('maint'), add: rec => DB.add('maint', Object.assign({ uid: mUid(), deviceId: S.deviceId || null }, rec)),
       codes: () => (S.cfgP && S.cfgP.downtimeCodes) || [], codesSource: () => (S.cfgP && S.cfgP.codesSource) || null, lines: () => S.cfg.lines, passages: () => (window.RollPassages && window.RollPassages.PASSAGES) || [], rolls: true, kpiNote: true,
-      shiftNow: () => ({ day: L.prodDay(Date.now()), period: L.shiftOf(Date.now()).period }), crewOf,
+      shiftNow: () => { const f = shiftFieldsFor(Date.now()); return { day: f.prodDay, period: f.period }; }, crewOf,   // Zhax 18-12-2026: turno aberto manda
       operator: () => S.operator, setOperator: n => { S.operator = n; DB.setConfig('operator', n); },
       pmTasks: () => (window.PmList && window.PmList.TASKS) || [],   // lista de preventiva da Linha C (Mill C - Preventative.xlsx)
       rollDefaults: () => (window.RollPassages && window.RollPassages.DEFAULT_HOURS) || {}, rollHours: () => S.rollHours, rollHoursRefresh: refreshRollHours,
       checkPin: checkIn('maint'), pinMsg, who: whoIn('maint') });
     // Conformidade FSSC 22000: área da moagem; scores separados da Grain-Mgt (Zhax, 28-10-2026)
     FU = window.FsscUI({ lang: () => S.lang, esc, toast, render, area: 'mill', training: true,
-      load: () => DB.all('fssc'), add: rec => DB.add('fssc', Object.assign({ uid: mUid(), deviceId: S.deviceId || null }, rec)),
+      load: () => DB.all('fssc'), add: rec => { const f = shiftFieldsFor(Date.now()); return DB.add('fssc', Object.assign({ uid: mUid(), deviceId: S.deviceId || null, prodDay: f.prodDay, period: f.period, shift: f.prodDay + '/' + f.period, crew: f.crew }, rec)); },   // Zhax 18-12-2026: registo FSSC fica no turno aberto
       operator: () => S.operator, pin: pin => checkPin(pin, null, 'fssc').then(r => ({ ok: !!r.ok, msg: r.ok ? '' : pinMsg(r) })),
       complaints: true, products: () => products().map(p => prodName(p.id)), who: whoIn('fssc'), roleTitles: () => PIN_ROLES.map(roleTitle) });
     // Zhax 14-12-2026: o que se escreve fica até «Cancelar» ou gravar com sucesso (js/drafts.js)

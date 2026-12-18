@@ -1,4 +1,8 @@
-# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.34.0
+# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.35.0
+
+> **v2.35.0 — Tudo o que se grava entre o login e o logout do turno pertence a esse turno, seja qual for a hora (todos os separadores: produção, CQ, manutenção, FSSC). Sem turno aberto, conta a hora. Uma correcção de amostra fica no turno da amostra original. Uma paragem pendente no logout continua a passar ao turno seguinte.**
+>
+> *EN:* Everything saved between shift login and logout belongs to that shift, whatever the time (all tabs: production, QC, maintenance, FSSC). With no open shift, the clock decides. A sample correction stays in the original sample's shift. A stoppage left pending at logout still moves to the next shift.
 
 > **v2.34.0 — Sessão termina após 5 min sem uso (antes 30). Paragens: hora de início e estado «Em curso» ou «Terminada»; uma paragem em curso tem botão «Terminar» e, no logout, escolhe-se «Terminada» (com hora de fim) ou «Pendente», que passa ao turno seguinte como paragem em curso. «Ordens concluídas» mostra as últimas 10 corridas concluídas com os números de cada corrida (início → fim, duração, grão real/planeado, produto esperado, bins no fecho). Grão: milho limpo = leitura D/M de ontem + recebido dos silos (descargas da app Silos) − leitura de hoje, comparado com a balança Clean; B1 das balanças; reconciliação C/M retirada. Produtos: fuba transferida = abertura (leitura da manhã) + produzido (Flour 1 + Flour 2) − fecho (leitura da manhã seguinte), comparada com as saídas registadas. CQ: colar do WhatsApp pede as bins; mistura de bins D/M pede a % de cada bin (soma 100 %).**
 >
