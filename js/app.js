@@ -453,12 +453,15 @@
   }
   // wsl (Zhax, 03-12-2026): Definições só abrem com PIN (Supervisor, Chief Miller, Head Miller ou PM); sem nenhum PIN definido abrem livres
   const SET_VIEWS = ['settings', 'limits', 'prodset', 'codes'];
-  const settingsOpen = () => !!S.setOpen || !PIN_ROLES.some(k => S.rolePins[k]);
+  // Zhax 22-12-2026: com a sessão de Início activa numa função com direito às Definições, abre sem voltar a pedir o PIN
+  const setRoles = () => S.rolePins.admin ? ADMIN_ROLES : TOP_ROLES;
+  const sessSettings = () => sessionOk() && setRoles().indexOf(S.session.role) >= 0;
+  const settingsOpen = () => !!S.setOpen || !PIN_ROLES.some(k => S.rolePins[k]) || sessSettings();
   const viewSetLock = () => `<section class="card"><h2>${esc(t('nav_settings'))}</h2><p class="sub">${esc(t(S.rolePins.admin ? 'setAdminOnly' : 'setAdminFirst'))}</p>${pinFld('setPin')}
       <button class="btn primary" id="setUnlock">${esc(t('setOpen'))}</button></section>`;
   async function setUnlock() {
     // Zhax 18-12-2026: Definições só para o Administrador (enquanto não houver PIN de Administrador, abrem com os quatro de cima)
-    const w = await who(($('#setPin') || {}).value, S.rolePins.admin ? ADMIN_ROLES : TOP_ROLES, 'settings', true); if (w.err) return toast(w.err);
+    const w = await who(($('#setPin') || {}).value, setRoles(), 'settings', true); if (w.err) return toast(w.err);
     S.setOpen = true; render(); window.scrollTo(0, 0);
   }
   function view0() {
@@ -708,19 +711,29 @@
       const base = { msg: m, t: tms, timeErr };
       m.errors.forEach(e => rows.push(Object.assign({}, base, { kind: 'error', code: e.code, text: e.text, ok: false })));
       m.samples.forEach(s => {
-        const prod = product(s.productId);
+        // Zhax 22-12-2026: cor e grau da fuba (ex.: «Fuba Amarela 1») — da mensagem quando lá estão, senão escolhidos no ecrã
+        const fromMsg = s.productLabel && /^fuba\b/.test(window.WaImport.norm(s.productLabel));
+        const pid = s.productId || (fromMsg ? w.productId : null), colour = s.colour || (fromMsg ? w.fubaType : '') || '';
+        const prod = product(pid);
         const ev = prod ? L.evaluateSample(prod, s.values, {}) : null;
-        const dup = S.samples.some(x => x.lineId === w.lineId && x.productId === s.productId && x.t === tms);
-        const why = timeErr || (!prod ? 'wa_product_missing' : ev.errors.length ? 'fixInvalid' : dup ? 'wa_dup' : null);
-        rows.push(Object.assign({}, base, { kind: 'sample', productId: s.productId, ev, ok: !why, why }));
+        const dup = S.samples.some(x => x.lineId === w.lineId && x.productId === pid && x.t === tms);
+        const why = timeErr || (!pid && fromMsg ? 'wa_pick_grade' : !prod ? 'wa_product_missing' : fromMsg && !colour ? 'wa_pick_colour' : ev.errors.length ? 'fixInvalid' : dup ? 'wa_dup' : null);
+        rows.push(Object.assign({}, base, { kind: 'sample', productId: pid, fubaType: colour, ev, ok: !why, why }));
       });
       if (m.maize.dry != null || m.maize.wet != null) {
         const j = jobAt(w.lineId, tms);
         const dry = m.maize.dry != null ? L.num(m.maize.dry) : null, wet = m.maize.wet != null ? L.num(m.maize.wet) : null;
         const bad = [dry, wet].some(v => v !== null && (isNaN(v) || v < 0 || v >= 100));
         const dup = j && (j.readings || []).some(r => r.kind === 'lab' && r.t === tms);
-        const why = timeErr || (bad ? 'fixInvalid' : !j ? 'wa_no_job' : j.status !== 'running' && dry !== null ? 'wa_job_closed' : dup ? 'wa_dup' : null);
-        rows.push(Object.assign({}, base, { kind: 'maize', dry, wet, jobUid: j ? j.uid : null, ok: !why, why }));
+        if (!j) {   // Zhax 22-12-2026: sem trabalho aberto, a humidade do milho grava-se como amostra de grão (etapas D/M→C/M e C/M→B1)
+          const needs = (dry !== null && (!w.dmBin || !w.cmBin)) || (wet !== null && !w.cmBin);
+          const dupQ = (S.shiftLog || []).some(x => x.kind === 'maizeQc' && x.source === 'whatsapp' && x.t === tms);
+          const whyQ = timeErr || (bad ? 'fixInvalid' : needs ? 'wa_pick_mzbins' : dupQ ? 'wa_dup' : null);
+          rows.push(Object.assign({}, base, { kind: 'maizeQc', dry, wet, ok: !whyQ, why: whyQ }));
+          return;
+        }
+        const why = timeErr || (bad ? 'fixInvalid' : j.status !== 'running' && dry !== null ? 'wa_job_closed' : dup ? 'wa_dup' : null);
+        rows.push(Object.assign({}, base, { kind: 'maize', dry, wet, jobUid: j.uid, ok: !why, why }));
       }
     });
     w.rows = rows;
@@ -733,9 +746,10 @@
       const when = esc(fmtTime(r.t)) + (r.msg.header ? ` <small>(${esc(r.msg.header.sender)} ${esc(r.msg.header.time)})</small>` : '');
       if (r.kind === 'error') return `<div class="rowitem"><b>${when}</b> · <span class="chip d-reject">${esc(t(r.code))}</span> <small>${esc(r.text || '')}</small></div>`;
       const status = r.ok ? `<span class="chip d-accept">${esc(t('waWillImport'))}</span>` : `<span class="chip ${r.why === 'wa_dup' ? 'd-record' : 'd-warn'}">${esc(t(r.why))}</span>`;
+      if (r.kind === 'maizeQc') return `<div class="rowitem"><b>${when}</b> · ${esc(t('waMaizeQc'))}: ${r.dry !== null ? esc(t('mqs_dm_cm')) + ' ' + esc(fmtNum(r.dry)) + ' %' : ''}${r.dry !== null && r.wet !== null ? ' · ' : ''}${r.wet !== null ? esc(t('mqs_cm_b1')) + ' ' + esc(fmtNum(r.wet)) + ' %' : ''} ${status}</div>`;
       if (r.kind === 'maize') return `<div class="rowitem"><b>${when}</b> · ${esc(t('waMaize'))}: ${esc(t('waDry'))} ${r.dry !== null ? esc(fmtNum(r.dry)) + ' %' : '—'} · ${esc(t('waWet'))} ${r.wet !== null ? esc(fmtNum(r.wet)) + ' %' : '—'} ${status}</div>`;
       const vals = r.ev ? Object.keys(r.ev.values).map(p => `${esc(paramLabel(p, product(r.productId)))} ${esc(fmtNum(r.ev.values[p]))}${r.ev.results[p] ? ` <span class="chip ${decCls(r.ev.results[p].decision)}">${esc(decLabel(r.ev.results[p].decision))}</span>` : ''}`).join(' · ') : '';
-      return `<div class="rowitem"><div class="row between"><span><b>${when}</b> · ${esc(prodName(r.productId))}${r.ev ? ` · <span class="chip ${decCls(r.ev.decision)}">${esc(decLabel(r.ev.decision))}</span>` : ''}</span>${status}</div><small>${vals}</small></div>`;
+      return `<div class="rowitem"><div class="row between"><span><b>${when}</b> · ${esc(r.productId ? prodName(r.productId) : t('waFubaNoGrade'))}${r.fubaType ? ' · ' + esc(t('ty_' + r.fubaType)) : ''}${r.ev ? ` · <span class="chip ${decCls(r.ev.decision)}">${esc(decLabel(r.ev.decision))}</span>` : ''}</span>${status}</div><small>${vals}</small></div>`;
     };
     return `<section class="card"><h2>${esc(t('waTitle'))}</h2>
       <div class="grid2">
@@ -744,6 +758,14 @@
         ${pinFld('waPin')}</div>
       <div class="fld req"><span>${esc(t('destBins'))}</span><div class="row">${(w.binIds || []).map(b => `<span class="chip">${esc(b)} <button class="btn ghost small" data-wabinrm="${esc(b)}" aria-label="x">✕</button></span>`).join(' ') || '—'}</div>
         <select id="wabinAdd"><option value="">${esc(t('addBin'))}</option>${PU.productBinIds().filter(x => (w.binIds || []).indexOf(x) < 0).map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select></div>
+      <p class="sub">${esc(t('waFubaNote'))}</p>
+      <div class="grid2">
+        <label class="fld">${esc(t('fubaType'))}<select id="waFcol"><option value="">—</option>${['Branco', 'Amarelo'].map(x => `<option value="${x}" ${w.fubaType === x ? 'selected' : ''}>${esc(t('ty_' + x))}</option>`).join('')}</select></label>
+        <label class="fld">${esc(t('waGrade'))}<select id="waProd"><option value="">—</option>${products().filter(p => /^fuba/.test(p.id)).map(p => `<option value="${esc(p.id)}" ${w.productId === p.id ? 'selected' : ''}>${esc(prodName(p.id))}</option>`).join('')}</select></label></div>
+      <p class="sub">${esc(t('waMzNote'))}</p>
+      <div class="grid2">
+        <label class="fld">${esc(t('mq_dmBin'))}<select id="waDm"><option value="">—</option>${((S.cfgP && S.cfgP.dirtyBins) || []).map(b => `<option ${w.dmBin === b.id ? 'selected' : ''}>${esc(b.id)}</option>`).join('')}</select></label>
+        <label class="fld">${esc(t('mq_cmBin'))}<select id="waCm"><option value="">—</option>${((S.cfgP && S.cfgP.temperedBins) || []).map(b => `<option ${w.cmBin === b.id ? 'selected' : ''}>${esc(b.id)}</option>`).join('')}</select></label></div>
       <label class="fld">${esc(t('waPasteHere'))}<textarea id="waText" rows="10">${esc(w.text)}</textarea></label>
       <button class="btn primary" id="waParse">${esc(t('waAnalyse'))}</button> <button class="btn ghost" data-nav="sample">${esc(t('cancel'))}</button></section>
       ${w.rows ? `<section class="card"><h3>${esc(t('waPreview'))}</h3>${rows.map(rowHtml).join('') || `<p class="sub">${esc(t('waNothing'))}</p>`}
@@ -768,7 +790,7 @@
             results: ev.results, decision: ev.decision, failures: ev.failures, notes: '',
             limits: JSON.parse(JSON.stringify(prod.limits)), millType: S.cfg.millType, limitsVersion: S.cfg.limitsVersion || null,
             source: 'whatsapp', sourceText: m.raw, instrument: m.equipment || null, sourceSender: m.header ? m.header.sender : null,
-            binId: bins[0], binIds: bins
+            binId: bins[0], binIds: bins, fubaType: r.fubaType || ''
           };
           const existing = openHold(w.lineId);
           const holdFn = s => existing ? [L.holdAfterSample(existing, s)] : [];   // v2.6.0: sem novas retenções
@@ -777,6 +799,15 @@
           await DB.saveSampleBundle(sample, holdFn, alertObj);
           await reloadData();
           nS++; if (alertObj) lastBad = sample;
+        } else if (r.kind === 'maizeQc') {
+          const ex = { source: 'whatsapp', sourceText: m.raw, instrument: m.equipment || null, sourceSender: m.header ? m.header.sender : null, lineId: w.lineId };
+          const wq = { title: String(w.operator).trim(), role: w0.role || null };
+          let e = [];
+          if (r.dry !== null) e = e.concat(await PU.saveMaizeQcRec('dm_cm', { dmBin: w.dmBin, cmBin: w.cmBin, moisture: r.dry }, r.t, wq, ex));
+          if (r.wet !== null) e = e.concat(await PU.saveMaizeQcRec('cm_b1', { cmBin: w.cmBin, moisture: r.wet }, r.t, wq, ex));
+          if (e.length) { toast(t('fixInvalid') + ': ' + e.map(k => t('mq_' + k)).join(', ')); break; }
+          await PU.reload();
+          nM++;
         } else if (r.kind === 'maize') {
           const j = (S.jobs || []).find(x => x.uid === r.jobUid);
           const calc = r.dry !== null && j.status === 'running' ? window.Prod.readingCalc(j, r.dry, S.cfgP) : null;
@@ -1178,7 +1209,7 @@
       <section class="card"><h3>${esc(t('backup'))}</h3>
         <button class="btn" id="exportBk">${esc(t('exportBackup'))}</button>
         <label class="btn ghost">${esc(t('importBackup'))}<input type="file" id="importBk" accept="application/json" hidden></label></section>
-      <section class="card"><p class="sub">${esc(t('about', { v: L.VERSION }))}</p></section>`;
+      <section class="card"><p class="sub">v${esc(L.VERSION)}</p></section>`;   // Zhax 22-12-2026: só o número da versão
   }
   function viewLimits() {
     const pid = S.limitsProduct || products()[0].id;
@@ -1342,6 +1373,7 @@
   document.addEventListener('change', async e => {
     const el = e.target;
     if (PU.onChange(el)) return;
+    if (['waFcol', 'waProd', 'waDm', 'waCm'].indexOf(el.id) >= 0) { const w = waState(); w[{ waFcol: 'fubaType', waProd: 'productId', waDm: 'dmBin', waCm: 'cmBin' }[el.id]] = el.value; if (w.rows) waAnalyse(); render(); return; }
     if (el.id === 'waLine' || el.id === 'waDay') { const w = waState(); if (el.id === 'waLine') w.lineId = el.value; else if (el.value) w.day = el.value; if (w.rows) waAnalyse(); render(); return; }
     if (el.id === 'f_fcol') { S.form.fubaType = el.value; return; }
     if (el.id === 'wabinAdd') { const w = waState(); if (el.value && w.binIds.indexOf(el.value) < 0) w.binIds.push(el.value); render(); return; }
@@ -1365,8 +1397,9 @@
   // Sem PIN de Administrador (telemóveis já em uso) fica como antes, para ninguém ficar bloqueado; definir o do Administrador
   // pela primeira vez pede o PIN do Chief Miller (como mudar um PIN já definido).
   function pinSection() {
+    if (S.rolePins.admin && !S.pinAdmin && sessSettings() && S.session.role === 'admin') S.pinAdmin = true;   // 22-12-2026: sessão do Administrador
     const adm = !!(S.rolePins.admin && S.pinAdmin);
-    if (S.rolePins.admin && !S.pinAdmin) return `<section class="card"><h3>🔒 ${esc(t('pinsTitle'))}</h3><p class="sub">${esc(t('pinAdminOnly'))}</p>
+    if (S.rolePins.admin && !S.pinAdmin) return `<section class="card"><h3>🔒 ${esc(t('pinsTitle'))}</h3>
         ${pinFld('pinAdminOpen', t('pinAdmin'))}<button class="btn primary" id="pinAdminOpenBtn">${esc(t('setOpen'))}</button></section>`;
     return `<section class="card"><h3>${esc(t('pinsTitle'))}</h3>
         <p class="sub">${esc(adm ? t('pinAdminNote') : t('pinsNote'))}</p>${S.rolePins.admin ? '' : `<p class="sub"><b>${esc(t('pinAdminFirst'))}</b></p>`}

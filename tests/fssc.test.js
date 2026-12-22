@@ -185,3 +185,17 @@ console.log('fssc: ' + n + ' testes OK');
   assert.strictEqual(L2[0].complaint.reason, 'foreign');
   console.log('fssc correcção de reclamação: OK');
 }
+{ // Zhax 22-12-2026: vários motivos por reclamação (`reasons`; `reason` = o primeiro, para registos antigos e relatórios)
+  const F = require('../js/fssc.js');
+  const b = { received: '2026-12-20', customer: 'TESTE', product: 'Fuba 1 · Branca', lot: 'L1', description: 'x', owner: 'QC', due: '2026-12-27', by: 'QC' };
+  assert.deepStrictEqual(F.validateComplaint(Object.assign({ reasons: ['weight', 'packaging'], reason: 'weight' }, b)), []);
+  assert.deepStrictEqual(F.validateComplaint(Object.assign({ reasons: [], reason: '' }, b)), ['reason']);
+  assert.deepStrictEqual(F.validateComplaint(Object.assign({ reasons: ['weight', 'zzz'] }, b)), ['reason']);
+  assert.deepStrictEqual(F.reasonsOf({ reason: 'taste' }), ['taste']);
+  const E = [{ kind: 'complaint', uid: 'u1', t: 1, ...b, reason: 'weight', reasons: ['weight', 'packaging'] },
+    { kind: 'complaintEdit', uid: 'e1', t: 2, complaintUid: 'u1', reason: 'foreign', editReason: 'erro', by: 'Chief' },
+    { kind: 'complaint', uid: 'u2', t: 1, ...b, lot: 'L2', reason: 'taste' }];
+  const L = F.complaints(E, '2026-12-22'), by = id => L.find(x => x.complaint.uid === id).complaint;
+  assert.deepStrictEqual([by('u1').reasons, by('u1').reason, by('u2').reasons], [['foreign'], 'foreign', ['taste']], 'correcção antiga só com reason');
+  console.log('fssc vários motivos: OK');
+}

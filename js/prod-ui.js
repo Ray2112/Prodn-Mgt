@@ -1061,6 +1061,9 @@ window.ProdUI = function (C) {
     const hf = S.holdForm && S.holdForm.mq ? `<div class="banner b-reject"><b>${esc(t(S.holdForm.release ? 'holdReleaseBtn' : 'holdBtn'))}: ${esc(S.holdForm.binId)}</b></div>` + holdFormHtml(S.holdForm) : '';
     return `<section class="card"><h3>${esc(t('mqTitle'))}</h3>${ncBanner}${hf}
       <div class="seg mode">${Object.keys(P.MZQC_STAGES).map(s => `<button data-pact="mqstage" data-v="${s}" class="${s === st ? 'on ok' : ''}">${esc(t('mqs_' + s))}</button>`).join('')}</div>
+      <details class="fld" ${S.mqWaOpen ? 'open' : ''}><summary>${esc(t('mqWaOpen'))}</summary>
+        <textarea id="mqWaText" rows="5" placeholder="${esc(t('mqWaPh'))}">${esc(S.mqWaText || '')}</textarea>
+        <button class="btn small" data-pact="mqwa">${esc(t('mqWaFill'))}</button></details>
       <label class="fld req">${esc(t('mqTime'))}<input type="datetime-local" data-mq="time" value="${esc(f.time || C.localInput(now()))}"></label>
       ${st === 'dm_cm' ? `<div class="sub req">${esc(t('mqBlend'))}</div><div class="chips">${dm.map(b => `<label class="check"><input type="checkbox" data-mqb="${esc(b)}" ${(f.dmBins || []).indexOf(b) >= 0 ? 'checked' : ''}> ${esc(b)}</label>${(f.dmBins || []).indexOf(b) >= 0 && (f.dmBins || []).length > 1 ? ` <input inputmode="decimal" data-mqp="${esc(b)}" value="${esc(((f.dmPcts || {})[b]) == null ? '' : f.dmPcts[b])}" placeholder="%" style="max-width:70px"> %` : ''}`).join(' ')}</div>${(f.dmBins || []).length > 1 ? `<p class="sub req">${esc(t('mqBlendPct'))}</p>` : ''}<p class="sub">${esc(t('mqBlendHelp'))}</p>` : ''}
       <div class="grid2">${D.ids.filter(k => !(st === 'dm_cm' && k === 'dmBin')).map(sel).join('')}${D.nums.map(numF).join('')}${D.flags.map(flag).join('')}</div>
@@ -1078,6 +1081,19 @@ window.ProdUI = function (C) {
     const p = D.fails.filter(f => f.decision === 'reject').map(f => t('mq_' + f.param)).join(', ');
     return `<button class="btn small" data-hold="${esc(id)}" data-mqhold="1" data-suid="${esc(r.uid || '')}" data-reason="${esc(t('mqHoldReason', { s: t('mqs_' + s), p }))}">${esc(t('holdBtn'))} ${esc(id)}</button>`;
   }
+  // Zhax 22-12-2026: colar do WhatsApp no cartão de amostras de grão → preenche os valores da etapa escolhida (não grava sozinho)
+  function fillMaizeQcFromWa() {
+    const txt = (document.getElementById('mqWaText') || {}).value || '';
+    S.mqWaText = txt; S.mqWaOpen = true;
+    const st = S.mqStage && P.MZQC_STAGES[S.mqStage] ? S.mqStage : 'silo_dm', D = P.MZQC_STAGES[st];
+    const g = window.WaImport.parseGrain(txt), f = S.mqForm = Object.assign({}, S.mqForm || {});
+    const used = [], skipped = [];
+    Object.keys(g.values).forEach(k => { if (D.nums.indexOf(k) >= 0 || D.flags.indexOf(k) >= 0) { f[k] = g.values[k]; used.push(t('mq_' + k)); } else skipped.push(t('mq_' + k)); });
+    if (g.hour !== null) f.time = C.localInput(window.WaImport.timeOf(L.prodDay(now()), g.hour, g.minute));
+    S.mqWaSrc = used.length ? txt : null;
+    const msg = (used.length ? t('mqWaFilled', { p: used.join(', ') }) : t('waNothing')) + (skipped.length ? ' · ' + t('mqWaSkipped', { p: skipped.join(', ') }) : '') + (g.errors.length ? ' · ' + g.errors.map(e => t(e.code) + ': ' + e.text).join('; ') : '');
+    keepScroll(); C.toast(msg);
+  }
   async function saveMaizeQc() {
     const st = S.mqStage && P.MZQC_STAGES[S.mqStage] ? S.mqStage : 'silo_dm', D = P.MZQC_STAGES[st];
     document.querySelectorAll('[data-mq]').forEach(el => { S.mqForm = Object.assign(S.mqForm || {}, { [el.dataset.mq]: el.value }); });   // lê o ecrã (o «change» pode não ter disparado)
@@ -1094,6 +1110,7 @@ window.ProdUI = function (C) {
     if (sampleT < now() - L.MAX_BACK_DAYS * 24 * 3600000) return C.toast(t('tooOld'));
     const w = await whoP('mq_pin'); if (!w) return;
     const tms = sampleT, rec = Object.assign(base(tms), { kind: 'maizeQc', t: tms, savedAt: now(), stage: st, by: w.title, byRole: w.role });
+    if (S.mqWaSrc) { rec.source = 'whatsapp'; rec.sourceText = S.mqWaSrc; }
     D.ids.forEach(k => { rec[k] = f[k]; });
     if (st === 'dm_cm') { rec.dmBins = f.dmBins; rec.dmPcts = f.dmBins.length > 1 ? f.dmBins.reduce((o, b) => Object.assign(o, { [b]: P.num(String(f.dmPcts[b]).trim()) }), {}) : (f.dmBins.length ? { [f.dmBins[0]]: 100 } : {}); }
     D.nums.forEach(k => { const raw = String(f[k] || '').trim(); rec[k] = raw ? P.num(raw) : null; });
@@ -1101,7 +1118,23 @@ window.ProdUI = function (C) {
     const dec = P.maizeQcDecide(rec, S.cfgP); rec.decision = dec.decision; rec.fails = dec.fails;
     try { await DB.add('shiftLog', rec); } catch (x) { return C.toast(t('saveFailed')); }
     // v2.27.0 (Zhax, 27-11-2026): não retém a bin — só avisa
-    S.mqForm = {}; await reload(); C.toast(dec.decision === 'reject' ? t('mqSavedRej', { p: dec.fails.filter(f => f.decision === 'reject').map(f => t('mq_' + f.param)).join(', ') }) : dec.decision === 'warn' ? t('mqSavedWarn') : t('mqSaved')); keepScroll();
+    S.mqForm = {}; S.mqWaText = ''; S.mqWaSrc = null; S.mqWaOpen = false; await reload(); C.toast(dec.decision === 'reject' ? t('mqSavedRej', { p: dec.fails.filter(f => f.decision === 'reject').map(f => t('mq_' + f.param)).join(', ') }) : dec.decision === 'warn' ? t('mqSavedWarn') : t('mqSaved')); keepScroll();
+  }
+  // Zhax 22-12-2026: humidade do milho colada do WhatsApp sem trabalho aberto → amostra de grão (mesmo registo 'maizeQc' do cartão).
+  // Assumido: «Milho seco» = milho da bin D/M para a C/M (etapa dm_cm); «Milho húmido» = milho da C/M para a B1 (etapa cm_b1).
+  async function saveMaizeQcRec(stage, fields, tms, w, extra) {
+    const D = P.MZQC_STAGES[stage]; if (!D) throw new Error('stage');
+    const f = Object.assign({ stage }, fields);
+    if (stage === 'dm_cm' && f.dmBin && !f.dmBins) f.dmBins = [f.dmBin];
+    const e = P.validateMaizeQc(f, S.cfgP); if (e.length) return e;
+    const rec = Object.assign(base(tms), { kind: 'maizeQc', t: tms, savedAt: now(), stage, by: w.title, byRole: w.role || null }, extra || {});
+    D.ids.forEach(k => { rec[k] = f[k]; });
+    if (stage === 'dm_cm') { rec.dmBins = f.dmBins; rec.dmPcts = { [f.dmBins[0]]: 100 }; }
+    D.nums.forEach(k => { const raw = String(f[k] == null ? '' : f[k]).trim(); rec[k] = raw ? P.num(raw) : null; });
+    D.flags.forEach(k => { rec[k] = f[k] || null; });
+    const dec = P.maizeQcDecide(rec, S.cfgP); rec.decision = dec.decision; rec.fails = dec.fails;
+    await DB.add('shiftLog', rec);
+    return [];
   }
   // ---------- v2.27.0: arranque de reprocessamento (sem limpeza): hora, sacos disponíveis, secção pneumática ----------
   function reprocForm() {
@@ -1136,8 +1169,8 @@ window.ProdUI = function (C) {
       ${C.pinFld('cl_pin')}<button class="btn primary big" data-pact="clsave">${esc(t(on ? 'clStopBtn' : 'clStartBtn'))}</button> <button class="btn ghost" data-pact="clcancel">${esc(t('cancel'))}</button></section>`;
   }
   async function saveClean() {
+    // Zhax 22-12-2026: a limpeza pode correr sem ordem nem login de turno; sem login, a equipa é a da escala (relógio)
     const sel = shiftSel(), li = shiftRec('login', sel.day, sel.period);
-    if (!li) return C.toast(t('rpNeedLogin'));
     const want = S.clForm.mode !== 'stop', cur = P.runState(S.shiftLog, sel.day, sel.period, now() + 24 * 3600000).areas.cleaning;
     if (cur.on === want) return C.toast(t(want ? 'clAlready' : 'clNotOn'));
     const f = { mode: S.clForm.mode, time: ($('#cl_time') || {}).value || '', comment: (($('#cl_c') || {}).value || '').trim() };
@@ -1145,7 +1178,7 @@ window.ProdUI = function (C) {
     const at = P.shiftTimeMs(shiftRange(sel.day, sel.period)[0], sel.period, f.time); if (at === null) return C.toast(t('runTimeNeed', { a: t('ra_cleaning') }));
     const w = await whoP('cl_pin'); if (!w) return;
     const tms = now();
-    try { await DB.add('shiftLog', Object.assign(base(tms), { kind: 'runState', t: tms, prodDay: sel.day, period: sel.period, shift: sel.day + '/' + sel.period, crew: li.crew, by: w.title,
+    try { await DB.add('shiftLog', Object.assign(base(tms), { kind: 'runState', t: tms, prodDay: sel.day, period: sel.period, shift: sel.day + '/' + sel.period, crew: li ? li.crew : L.crewOfTime(at), by: w.title, noLogin: !li || undefined,
       area: 'cleaning', on: want, at, time: f.time, comment: f.comment })); }
     catch (x) { return C.toast(t('saveFailed')); }
     S.clForm = null; await reload(); C.toast(t(want ? 'clStarted' : 'clStopped')); keepScroll();
@@ -2333,6 +2366,7 @@ window.ProdUI = function (C) {
       case 'clsave': return saveClean();
       case 'mqstage': S.mqStage = el.dataset.v; S.mqForm = {}; keepScroll(); return;
       case 'mqsave': return saveMaizeQc();
+      case 'mqwa': return fillMaizeQcFromWa();
       case 'addoutput': S.jobForm.outputs.push(newOutput()); keepScroll(); return;
       case 'newtransfer': newTransferForm(); keepScroll(); return;
       case 'stocknew': newStockForm(); keepScroll(); return;
@@ -2481,5 +2515,5 @@ window.ProdUI = function (C) {
     return null;
   }
   const newRec = tms => base(tms);
-  return { syncDays, refreshSilos, sessionShift, shiftFields, weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, stockDue, uploadIssue, newRec };
+  return { saveMaizeQcRec, syncDays, refreshSilos, sessionShift, shiftFields, weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, stockDue, uploadIssue, newRec };
 };
