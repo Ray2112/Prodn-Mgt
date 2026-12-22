@@ -101,4 +101,12 @@ assert.strictEqual(ev.values.fat, 2.84);
   assert.deepStrictEqual(g.values, { moisture: '14,2', impurities: '1.1', damaged: '2', infestation: 'no' });
   assert.deepStrictEqual(g.errors.map(e => e.code), ['wa_label_unknown']);
   assert.deepStrictEqual(W.parseGrain('Água - 120 L/h\nHoras na C/M - 6').values, { waterLh: '120', hoursInCm: '6' }); }
+// Formato real de 22-12-2026: milho seco (D/M→C/M), milho húmido (C/M→B1) e fuba na mesma mensagem; Temperatura ignorada
+{ const r = W.parse('Abaixo vão os resultados do milho e Fuba\n\n13h\n\nMilho seco-13.5%\nMilho Húmido-16.9%\n\nFuba Amarela\n\nProteínas -9.43%\nHumidade -12.36%\nGorduras- 2.07%\nFibras -0.50%\nTemperatura-35.4\nEquipamento em uso: perten');
+  assert.deepStrictEqual([r.length, r[0].hour, r[0].maize, r[0].errors, r[0].ignored, r[0].equipment], [1, 13, { dry: '13.5', wet: '16.9' }, [], ['Temperatura-35.4'], 'perten']);
+  assert.deepStrictEqual([r[0].samples[0].productId, r[0].samples[0].colour, r[0].samples[0].values], [null, 'Amarelo', { protein: '9.43', moisture: '12.36', fat: '2.07', fibre: '0.50' }]); }
+{ const msg = '13h\nMilho seco-13.5%\nMilho Húmido-16.9%\nFuba Amarela\nHumidade -12.36%\nTemperatura-35.4';
+  assert.deepStrictEqual(W.parseGrain(msg, 'dm_cm').values, { moisture: '13.5' });
+  assert.deepStrictEqual(W.parseGrain(msg, 'cm_b1').values, { moisture: '16.9' });
+  assert.deepStrictEqual(W.parseGrain(msg, 'cm_b1').errors, []); }
 console.log('OK — importação do WhatsApp');

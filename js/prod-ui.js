@@ -1086,7 +1086,7 @@ window.ProdUI = function (C) {
     const txt = (document.getElementById('mqWaText') || {}).value || '';
     S.mqWaText = txt; S.mqWaOpen = true;
     const st = S.mqStage && P.MZQC_STAGES[S.mqStage] ? S.mqStage : 'silo_dm', D = P.MZQC_STAGES[st];
-    const g = window.WaImport.parseGrain(txt), f = S.mqForm = Object.assign({}, S.mqForm || {});
+    const g = window.WaImport.parseGrain(txt, st), f = S.mqForm = Object.assign({}, S.mqForm || {});
     const used = [], skipped = [];
     Object.keys(g.values).forEach(k => { if (D.nums.indexOf(k) >= 0 || D.flags.indexOf(k) >= 0) { f[k] = g.values[k]; used.push(t('mq_' + k)); } else skipped.push(t('mq_' + k)); });
     if (g.hour !== null) f.time = C.localInput(window.WaImport.timeOf(L.prodDay(now()), g.hour, g.minute));

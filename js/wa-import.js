@@ -11,6 +11,7 @@
     humidade: 'moisture', proteina: 'protein', proteinas: 'protein', cinza: 'ash', cinzas: 'ash',
     gordura: 'fat', gorduras: 'fat', fibra: 'fibre', fibras: 'fibre', amido: 'starch'
   };
+  const IGNORED_LABELS = ['temperatura'];
   const MAIZE_ALIASES = { 'milho seco': 'dry', 'milho humido': 'wet' };
   // Produto nas mensagens → id do produto na app. Até 22-12-2026 «Fuba Amarela» era sempre Fuba 2 (D11); agora a cor e o grau
   // escolhem-se no ecrã (Zhax 22-12-2026: «Fuba Amarela 1», etc.) quando a mensagem não diz o grau.
@@ -75,6 +76,8 @@
         else cur.maize[k] = value;
         return;
       }
+      // Zhax 22-12-2026 (mensagem real): «Temperatura» da amostra não é um parâmetro da app — fica só no texto original guardado
+      if (IGNORED_LABELS.indexOf(label) >= 0) { cur.ignored.push(line); return; }
       const param = PARAM_ALIASES[label];
       if (!param) { cur.errors.push({ code: 'wa_label_unknown', text: line }); return; }
       const s = cur.samples[cur.samples.length - 1];
@@ -103,20 +106,28 @@
   // escolhem-se no ecrã). Rótulos assumidos (sem exemplo real): Humidade, Milho seco/húmido, Impurezas, Danificados,
   // Água (L/h), Horas na C/M, Infestação (sim/não). Usa a última mensagem com hora; linha não reconhecida = assinalada.
   const GRAIN_ALIASES = {
-    humidade: 'moisture', 'milho seco': 'moisture', 'milho humido': 'moisture', impureza: 'impurities', impurezas: 'impurities',
+    humidade: 'moisture', impureza: 'impurities', impurezas: 'impurities',
     danificado: 'damaged', danificados: 'damaged', 'graos danificados': 'damaged', 'grao danificado': 'damaged',
     agua: 'waterLh', 'agua l/h': 'waterLh', 'agua (l/h)': 'waterLh', 'horas na c/m': 'hoursInCm', 'horas c/m': 'hoursInCm', horas: 'hoursInCm',
     infestacao: 'infestation'
   };
-  function parseGrain(text) {
+  // stage: «Milho seco» = humidade da etapa D/M → C/M, «Milho húmido» = da etapa C/M → B1 (Zhax 22-12-2026); a parte da fuba é ignorada.
+  function parseGrain(text, stage) {
     const out = { hour: null, minute: null, values: {}, errors: [] };
+    let inFuba = false;
     String(text || '').replace(/\r/g, '').split('\n').forEach(rawLine => {
       let line = rawLine.trim(); if (!line) return;
+      if (/^fuba\b/.test(norm(line)) && !PAIR_RE.test(line)) { inFuba = true; return; }
+      if (EQUIP_RE.test(line)) return;
       const h = line.match(HEADER_RE); if (h) { line = h[7].trim(); if (!line) return; }
       const hm = line.match(HOUR_RE);
-      if (hm && +hm[1] <= 23 && (!hm[2] || +hm[2] <= 59)) { out.hour = +hm[1]; out.minute = hm[2] ? +hm[2] : 0; out.values = {}; out.errors = []; return; }
+      if (hm && +hm[1] <= 23 && (!hm[2] || +hm[2] <= 59)) { out.hour = +hm[1]; out.minute = hm[2] ? +hm[2] : 0; out.values = {}; out.errors = []; inFuba = false; return; }
+      if (inFuba) return;
       const pr = line.match(PAIR_RE); if (!pr) return;          // títulos (ex.: «Milho», «Silo 3») são ignorados
-      const k = GRAIN_ALIASES[norm(pr[1])], v = pr[2].trim();
+      const lab = norm(pr[1]);
+      if (MAIZE_ALIASES[lab]) { if ((MAIZE_ALIASES[lab] === 'wet') === (stage === 'cm_b1') && pr[2].trim()) out.values.moisture = pr[2].replace('%', '').trim(); return; }
+      if (IGNORED_LABELS.indexOf(lab) >= 0) return;
+      const k = GRAIN_ALIASES[lab], v = pr[2].trim();
       if (!k) { out.errors.push({ code: 'wa_label_unknown', text: line }); return; }
       if (!v) return;
       if (k === 'infestation') { const y = norm(v); if (/^(sim|yes|s)$/.test(y)) out.values[k] = 'yes'; else if (/^(nao|no|n)$/.test(y)) out.values[k] = 'no'; else out.errors.push({ code: 'wa_value_bad', text: line }); return; }
