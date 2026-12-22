@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.36.0';
+  const VERSION = '2.37.0';
   const COLOURS = ['Amarelo', 'Branco'];
   const MZ_TYPES = ['Branco', 'Amarelo', 'Mistura'];   // v2.18.0 (Zhax, 26-11-2026): tipo nas bins D/M e C/M — branco, amarelo, mistura
   const SILO_GRADES = ['G1', 'G2', 'OFF', 'PRI'];          // designações da app de Silos (REJ nunca vai a moagem)
@@ -872,7 +872,7 @@
       }
       // troca automática entre silos de produto pela ordem da fila (registada); só quando a capacidade é conhecida
       const pr = isNum(exp) && exp > 0 && !unknownLevel ? planQueue([{ key: o.productId, kg: exp }], poolP) : { parts: [], switches: [], empties: [] };
-      calc.outputs.push({ productId: o.productId, extraction: idx === 0 && isNum(mainExt) ? mainExt : null, expectedKg: exp, bins: o.bins.slice(),
+      calc.outputs.push({ productId: o.productId, colour: o.colour || '', extraction: idx === 0 && isNum(mainExt) ? mainExt : null, expectedKg: exp, bins: o.bins.slice(),
         binPlan: pr.parts.map(p => ({ bin: p.silo, kg: p.kg })), binSwitches: pr.switches.map(s => ({ from: s.from, to: s.to })), nextBins });
     });
     calc.extraction = isNum(mainExt) ? mainExt : null;     // extracção do produto principal

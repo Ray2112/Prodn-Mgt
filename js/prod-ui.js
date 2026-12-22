@@ -932,10 +932,9 @@ window.ProdUI = function (C) {
       <section class="card"><h3>${esc(t('cleaningSec'))}</h3>${cleaning || '<p class="sub">—</p>'}</section>
       <section class="card"><h3>${esc(t('gradeTotals'))}</h3><h4>${esc(t('mz_dm'))}</h4>${gradeTotals(dm)}<h4>${esc(t('mz_cm'))}</h4>${gradeTotals(cm)}</section>
       <section class="card"><h3>${esc(t('rcTitle'))}</h3><label class="fld">${esc(t('prodDay'))}<input type="date" id="mzDay" value="${esc(S.mzDay || L.prodDay(now()))}"></label>
-        <p class="sub">${esc(t('rcCleanNote', { a: R.prev, b: R.day }))}</p>
         <h4>${esc(t('mz_dm'))}</h4><div class="tablewrap"><table class="tbl">
           <tr><td>${esc(t('rcYesterday'))}</td><td>${kgT(R.dm.yesterday && R.dm.yesterday.kg)}</td></tr>
-          <tr><td>${esc(t('rcReceived'))} <small>(${esc(t('rcFromGm'))})</small></td><td>+ ${kgT(R.dm.received)}</td></tr>
+          <tr><td>${esc(t('rcReceived'))}</td><td>+ ${kgT(R.dm.received)}</td></tr>
           <tr><td>${esc(t('rcToday'))}</td><td>− ${kgT(R.dm.today && R.dm.today.kg)}</td></tr>
           <tr><td><b>${esc(t('rcCleaned'))}</b></td><td><b>${kgT(R.dm.cleaned)}</b></td></tr>
           <tr><td>${esc(t('scale_clean'))} <small>(${esc(t('rcScales'))})</small></td><td>${kgT(R.dm.clean)}</td></tr>
@@ -1061,6 +1060,9 @@ window.ProdUI = function (C) {
     const hf = S.holdForm && S.holdForm.mq ? `<div class="banner b-reject"><b>${esc(t(S.holdForm.release ? 'holdReleaseBtn' : 'holdBtn'))}: ${esc(S.holdForm.binId)}</b></div>` + holdFormHtml(S.holdForm) : '';
     return `<section class="card"><h3>${esc(t('mqTitle'))}</h3>${ncBanner}${hf}
       <div class="seg mode">${Object.keys(P.MZQC_STAGES).map(s => `<button data-pact="mqstage" data-v="${s}" class="${s === st ? 'on ok' : ''}">${esc(t('mqs_' + s))}</button>`).join('')}</div>
+      <details class="fld" ${S.mqWaOpen ? 'open' : ''}><summary>${esc(t('mqWaOpen'))}</summary>
+        <textarea id="mqWaText" rows="5" placeholder="${esc(t('mqWaPh'))}">${esc(S.mqWaText || '')}</textarea>
+        <button class="btn small" data-pact="mqwa">${esc(t('mqWaFill'))}</button></details>
       <label class="fld req">${esc(t('mqTime'))}<input type="datetime-local" data-mq="time" value="${esc(f.time || C.localInput(now()))}"></label>
       ${st === 'dm_cm' ? `<div class="sub req">${esc(t('mqBlend'))}</div><div class="chips">${dm.map(b => `<label class="check"><input type="checkbox" data-mqb="${esc(b)}" ${(f.dmBins || []).indexOf(b) >= 0 ? 'checked' : ''}> ${esc(b)}</label>${(f.dmBins || []).indexOf(b) >= 0 && (f.dmBins || []).length > 1 ? ` <input inputmode="decimal" data-mqp="${esc(b)}" value="${esc(((f.dmPcts || {})[b]) == null ? '' : f.dmPcts[b])}" placeholder="%" style="max-width:70px"> %` : ''}`).join(' ')}</div>${(f.dmBins || []).length > 1 ? `<p class="sub req">${esc(t('mqBlendPct'))}</p>` : ''}<p class="sub">${esc(t('mqBlendHelp'))}</p>` : ''}
       <div class="grid2">${D.ids.filter(k => !(st === 'dm_cm' && k === 'dmBin')).map(sel).join('')}${D.nums.map(numF).join('')}${D.flags.map(flag).join('')}</div>
@@ -1078,6 +1080,19 @@ window.ProdUI = function (C) {
     const p = D.fails.filter(f => f.decision === 'reject').map(f => t('mq_' + f.param)).join(', ');
     return `<button class="btn small" data-hold="${esc(id)}" data-mqhold="1" data-suid="${esc(r.uid || '')}" data-reason="${esc(t('mqHoldReason', { s: t('mqs_' + s), p }))}">${esc(t('holdBtn'))} ${esc(id)}</button>`;
   }
+  // Zhax 22-12-2026: colar do WhatsApp no cartão de amostras de grão → preenche os valores da etapa escolhida (não grava sozinho)
+  function fillMaizeQcFromWa() {
+    const txt = (document.getElementById('mqWaText') || {}).value || '';
+    S.mqWaText = txt; S.mqWaOpen = true;
+    const st = S.mqStage && P.MZQC_STAGES[S.mqStage] ? S.mqStage : 'silo_dm', D = P.MZQC_STAGES[st];
+    const g = window.WaImport.parseGrain(txt, st), f = S.mqForm = Object.assign({}, S.mqForm || {});
+    const used = [], skipped = [];
+    Object.keys(g.values).forEach(k => { if (D.nums.indexOf(k) >= 0 || D.flags.indexOf(k) >= 0) { f[k] = g.values[k]; used.push(t('mq_' + k)); } else skipped.push(t('mq_' + k)); });
+    if (g.hour !== null) f.time = C.localInput(window.WaImport.timeOf(L.prodDay(now()), g.hour, g.minute));
+    S.mqWaSrc = used.length ? txt : null;
+    const msg = (used.length ? t('mqWaFilled', { p: used.join(', ') }) : t('waNothing')) + (skipped.length ? ' · ' + t('mqWaSkipped', { p: skipped.join(', ') }) : '') + (g.errors.length ? ' · ' + g.errors.map(e => t(e.code) + ': ' + e.text).join('; ') : '');
+    keepScroll(); C.toast(msg);
+  }
   async function saveMaizeQc() {
     const st = S.mqStage && P.MZQC_STAGES[S.mqStage] ? S.mqStage : 'silo_dm', D = P.MZQC_STAGES[st];
     document.querySelectorAll('[data-mq]').forEach(el => { S.mqForm = Object.assign(S.mqForm || {}, { [el.dataset.mq]: el.value }); });   // lê o ecrã (o «change» pode não ter disparado)
@@ -1094,6 +1109,7 @@ window.ProdUI = function (C) {
     if (sampleT < now() - L.MAX_BACK_DAYS * 24 * 3600000) return C.toast(t('tooOld'));
     const w = await whoP('mq_pin'); if (!w) return;
     const tms = sampleT, rec = Object.assign(base(tms), { kind: 'maizeQc', t: tms, savedAt: now(), stage: st, by: w.title, byRole: w.role });
+    if (S.mqWaSrc) { rec.source = 'whatsapp'; rec.sourceText = S.mqWaSrc; }
     D.ids.forEach(k => { rec[k] = f[k]; });
     if (st === 'dm_cm') { rec.dmBins = f.dmBins; rec.dmPcts = f.dmBins.length > 1 ? f.dmBins.reduce((o, b) => Object.assign(o, { [b]: P.num(String(f.dmPcts[b]).trim()) }), {}) : (f.dmBins.length ? { [f.dmBins[0]]: 100 } : {}); }
     D.nums.forEach(k => { const raw = String(f[k] || '').trim(); rec[k] = raw ? P.num(raw) : null; });
@@ -1101,7 +1117,23 @@ window.ProdUI = function (C) {
     const dec = P.maizeQcDecide(rec, S.cfgP); rec.decision = dec.decision; rec.fails = dec.fails;
     try { await DB.add('shiftLog', rec); } catch (x) { return C.toast(t('saveFailed')); }
     // v2.27.0 (Zhax, 27-11-2026): não retém a bin — só avisa
-    S.mqForm = {}; await reload(); C.toast(dec.decision === 'reject' ? t('mqSavedRej', { p: dec.fails.filter(f => f.decision === 'reject').map(f => t('mq_' + f.param)).join(', ') }) : dec.decision === 'warn' ? t('mqSavedWarn') : t('mqSaved')); keepScroll();
+    S.mqForm = {}; S.mqWaText = ''; S.mqWaSrc = null; S.mqWaOpen = false; await reload(); C.toast(dec.decision === 'reject' ? t('mqSavedRej', { p: dec.fails.filter(f => f.decision === 'reject').map(f => t('mq_' + f.param)).join(', ') }) : dec.decision === 'warn' ? t('mqSavedWarn') : t('mqSaved')); keepScroll();
+  }
+  // Zhax 22-12-2026: humidade do milho colada do WhatsApp sem trabalho aberto → amostra de grão (mesmo registo 'maizeQc' do cartão).
+  // Assumido: «Milho seco» = milho da bin D/M para a C/M (etapa dm_cm); «Milho húmido» = milho da C/M para a B1 (etapa cm_b1).
+  async function saveMaizeQcRec(stage, fields, tms, w, extra) {
+    const D = P.MZQC_STAGES[stage]; if (!D) throw new Error('stage');
+    const f = Object.assign({ stage }, fields);
+    if (stage === 'dm_cm' && f.dmBin && !f.dmBins) f.dmBins = [f.dmBin];
+    const e = P.validateMaizeQc(f, S.cfgP); if (e.length) return e;
+    const rec = Object.assign(base(tms), { kind: 'maizeQc', t: tms, savedAt: now(), stage, by: w.title, byRole: w.role || null }, extra || {});
+    D.ids.forEach(k => { rec[k] = f[k]; });
+    if (stage === 'dm_cm') { rec.dmBins = f.dmBins; rec.dmPcts = { [f.dmBins[0]]: 100 }; }
+    D.nums.forEach(k => { const raw = String(f[k] == null ? '' : f[k]).trim(); rec[k] = raw ? P.num(raw) : null; });
+    D.flags.forEach(k => { rec[k] = f[k] || null; });
+    const dec = P.maizeQcDecide(rec, S.cfgP); rec.decision = dec.decision; rec.fails = dec.fails;
+    await DB.add('shiftLog', rec);
+    return [];
   }
   // ---------- v2.27.0: arranque de reprocessamento (sem limpeza): hora, sacos disponíveis, secção pneumática ----------
   function reprocForm() {
@@ -1136,8 +1168,8 @@ window.ProdUI = function (C) {
       ${C.pinFld('cl_pin')}<button class="btn primary big" data-pact="clsave">${esc(t(on ? 'clStopBtn' : 'clStartBtn'))}</button> <button class="btn ghost" data-pact="clcancel">${esc(t('cancel'))}</button></section>`;
   }
   async function saveClean() {
+    // Zhax 22-12-2026: a limpeza pode correr sem ordem nem login de turno; sem login, a equipa é a da escala (relógio)
     const sel = shiftSel(), li = shiftRec('login', sel.day, sel.period);
-    if (!li) return C.toast(t('rpNeedLogin'));
     const want = S.clForm.mode !== 'stop', cur = P.runState(S.shiftLog, sel.day, sel.period, now() + 24 * 3600000).areas.cleaning;
     if (cur.on === want) return C.toast(t(want ? 'clAlready' : 'clNotOn'));
     const f = { mode: S.clForm.mode, time: ($('#cl_time') || {}).value || '', comment: (($('#cl_c') || {}).value || '').trim() };
@@ -1145,7 +1177,7 @@ window.ProdUI = function (C) {
     const at = P.shiftTimeMs(shiftRange(sel.day, sel.period)[0], sel.period, f.time); if (at === null) return C.toast(t('runTimeNeed', { a: t('ra_cleaning') }));
     const w = await whoP('cl_pin'); if (!w) return;
     const tms = now();
-    try { await DB.add('shiftLog', Object.assign(base(tms), { kind: 'runState', t: tms, prodDay: sel.day, period: sel.period, shift: sel.day + '/' + sel.period, crew: li.crew, by: w.title,
+    try { await DB.add('shiftLog', Object.assign(base(tms), { kind: 'runState', t: tms, prodDay: sel.day, period: sel.period, shift: sel.day + '/' + sel.period, crew: li ? li.crew : L.crewOfTime(at), by: w.title, noLogin: !li || undefined,
       area: 'cleaning', on: want, at, time: f.time, comment: f.comment })); }
     catch (x) { return C.toast(t('saveFailed')); }
     S.clForm = null; await reload(); C.toast(t(want ? 'clStarted' : 'clStopped')); keepScroll();
@@ -1185,7 +1217,7 @@ window.ProdUI = function (C) {
       <div class="kv"><span>${esc(t('moistureFromTo'))}</span><b>${esc(C.fmtNum(j.m0))} → ${esc(C.fmtNum(j.m1))} % · ${esc(t('impurities'))} ${esc(C.fmtNum(j.impurities))} %</b></div>
       <div class="kv"><span>${esc(t('water'))}</span><b>${fmtKg(j.waterLh)} L/h · ${esc(t('total'))} ${fmtKg(j.waterL)} L</b></div>
       <div class="kv"><span>${esc(t('waterAdded'))}</span><b>${isNum(j.waterAddedL) ? fmtKg(j.waterAddedL) + ' L' : '—'}</b></div>
-      ${P.jobOutputs(j).map(o => `<div class="kv"><span>${esc(t('expectedProduct'))}${P.jobOutputs(j).length > 1 ? ' · ' + esc(C.prodName(o.productId)) : ''}</span><b>${isNum(o.expectedKg) ? fmtKg(o.expectedKg) + ' kg (' + esc(C.fmtNum(o.extraction)) + ' %)' : esc(t('extractionNotSet'))}${P.jobOutputs(j).length > 1 ? ' → ' + esc((o.bins || []).join(', ')) : ''}</b></div>`).join('')}
+      ${P.jobOutputs(j).map(o => `<div class="kv"><span>${esc(t('expectedProduct'))}${P.jobOutputs(j).length > 1 ? ' · ' + esc(C.prodCombo(o.productId, o.colour)) : ''}</span><b>${isNum(o.expectedKg) ? fmtKg(o.expectedKg) + ' kg (' + esc(C.fmtNum(o.extraction)) + ' %)' : esc(t('extractionNotSet'))}${P.jobOutputs(j).length > 1 ? ' → ' + esc((o.bins || []).join(', ')) : ''}</b></div>`).join('')}
       ${j.status === 'done' && isNum(j.actualKg) ? `<div class="kv"><span>${esc(t('actualGrain'))}</span><b>${fmtKg(j.actualKg)} kg</b></div>` : ''}
       ${j.closeNote ? `<p><small>${esc(j.closeNote)}</small></p>` : ''}
       ${(j.startWarnings || []).length ? `<div class="dec d-warn"><b>${esc(t('jobWarnTitle'))}</b>${j.startWarnings.map(w => `<div class="li">• ${esc(w.text)}</div>`).join('')}</div>` : ''}
@@ -1285,7 +1317,7 @@ window.ProdUI = function (C) {
     return `<div class="param out">
       <div class="row between"><b>${esc(main ? t('mainProduct') : t('productN', { n: i + 1 }))}</b>${n > 1 ? `<button class="btn ghost small" data-joutdel="${i}">${esc(t('remove'))}</button>` : ''}</div>
       <div class="grid2">
-        <label class="fld req">${esc(t('product'))}<select data-jo="${i}|productId"><option value="">—</option>${C.products().map(p => `<option value="${esc(p.id)}" ${o.productId === p.id ? 'selected' : ''}>${esc(C.prodName(p.id))}</option>`).join('')}</select></label>
+        <label class="fld req">${esc(t('product'))}<select data-jo="${i}|productId"><option value="">—</option>${comboOpts(comboOf(o))}</select></label>
         <label class="fld req">${esc(t('targetKg'))}<input inputmode="decimal" data-joi="${i}|targetKg" value="${esc(o.targetKg)}"></label>
         ${main ? `<label class="fld req">${esc(t('extraction'))} (%)<input inputmode="decimal" data-joi="${i}|targetExtraction" value="${esc(o.targetExtraction)}"></label>` : ''}
       </div>
@@ -1447,7 +1479,7 @@ window.ProdUI = function (C) {
     if (isNum(c.waterLh)) rows.push(`<div class="kv"><span>${esc(t('waterRate'))}</span><b class="${isNum(c.dampenerMaxLh) && c.waterLh > c.dampenerMaxLh ? 'txt-reject' : ''}">${fmtKg(c.waterLh)} L/h <small>(${esc(t('max'))} ${fmtKg(c.dampenerMaxLh)})</small></b></div>`);
     if (isNum(c.hours)) rows.push(`<div class="kv"><span>${esc(t('duration'))}</span><b>${esc(C.fmtNum(c.hours))} h @ ${esc(C.fmtNum(c.feedKgh))} kg/h</b></div>`);
     if (isNum(c.grainKg)) rows.push(`<div class="kv"><span>${esc(t('grainRequired'))}</span><b>${fmtKg(c.grainKg)} kg <small>(${esc(t('mainProduct'))} ${esc(C.fmtNum(c.extraction))} %)</small></b></div>`);
-    (c.outputs || []).forEach((o, i) => { if (o.productId && isNum(o.expectedKg)) rows.push(`<div class="kv"><span>${esc(C.prodName(o.productId))}</span><b>${fmtKg(o.expectedKg)} kg${i === 0 && isNum(o.extraction) ? ' (' + esc(C.fmtNum(o.extraction)) + ' %)' : ''} → ${esc(o.bins.join(', ') || '—')}</b></div>`); });
+    (c.outputs || []).forEach((o, i) => { if (o.productId && isNum(o.expectedKg)) rows.push(`<div class="kv"><span>${esc(C.prodCombo(o.productId, o.colour))}</span><b>${fmtKg(o.expectedKg)} kg${i === 0 && isNum(o.extraction) ? ' (' + esc(C.fmtNum(o.extraction)) + ' %)' : ''} → ${esc(o.bins.join(', ') || '—')}</b></div>`); });
     if (isNum(c.expectedKg) && (c.outputs || []).length > 1) rows.push(`<div class="kv"><span>${esc(t('expectedProduct'))} · ${esc(t('total'))}</span><b>${fmtKg(c.expectedKg)} kg</b></div>`);
     if (c.alloc && c.alloc.length) rows.push(`<div class="kv"><span>${esc(t('fromBins'))}</span><b>${allocText(c.alloc)}</b></div>`);
     return `${rows.join('')}
@@ -1500,8 +1532,8 @@ window.ProdUI = function (C) {
     (r.calc.feedPlan || []).forEach(p => (p.switches || []).forEach(s => job.switchLog.push({ t: tms, kind: 'feed', bin: p.bin, from: s.from, to: s.to })));
     outs.forEach(o => (o.binSwitches || []).forEach(s => job.switchLog.push({ t: tms, kind: 'product', productId: o.productId, from: s.from, to: s.to })));
     let seq = 0;
-    const ops = feedMoves.map(m => ({ store: 'grainMoves', op: 'add', obj: m })).concat([{ store: 'jobs', op: 'add', obj: job }]).concat(...outs.map(o => o.bins.map(b => ({ store: 'binEvents', op: 'add',
-      obj: Object.assign(base(tms), { binId: b, type: 'FILL', productId: o.productId, jobUid: job.uid, lineId: f.lineId, t: tms, seq: seq++, by: job.leader }) }))));
+    const ops = feedMoves.map(m => ({ store: 'grainMoves', op: 'add', obj: m })).concat([{ store: 'jobs', op: 'add', obj: job }]).concat(...outs.map((o, oi) => o.bins.map(b => ({ store: 'binEvents', op: 'add',
+      obj: Object.assign(base(tms), { binId: b, type: 'FILL', productId: o.productId, colour: (f.outputs[oi] || {}).colour || '', jobUid: job.uid, lineId: f.lineId, t: tms, seq: seq++, by: job.leader }) }))));
     if (Object.keys(bk.values).length) ops.push({ store: 'binStock', op: 'add', obj: binKgRec(bk.values, job, 'jobStart', tms) });   // v2.13.0: kg nas bins no arranque
     try { await DB.batch(ops); } catch (e) { return C.toast(t('saveFailed')); }
     // Integração com o CQ: a linha passa a produzir este produto (controlos horários contam a partir daqui)
@@ -1594,7 +1626,7 @@ window.ProdUI = function (C) {
   }
   function newSrForm(fix) {
     const ls = logShift();
-    S.srForm = fix ? { prodDay: fix.prodDay, period: fix.period, lineId: fix.lineId, srKind: fix.srKind, productId: fix.productId || '', point: fix.point, valueKg: '', by: S.operator, replaces: fix.uid, reason: '' }
+    S.srForm = fix ? { prodDay: fix.prodDay, period: fix.period, lineId: fix.lineId, srKind: fix.srKind, productId: fix.productId || '', colour: fix.colour || '', point: fix.point, valueKg: '', by: S.operator, replaces: fix.uid, reason: '' }
       : { prodDay: ls.day, period: ls.period, lineId: '', srKind: 'grain', productId: '', point: 'start', valueKg: '', by: S.operator, replaces: null, reason: '' };
   }
   function srFormView() {
@@ -1603,7 +1635,7 @@ window.ProdUI = function (C) {
     return `<div class="holdform"><h4>${esc(fix ? t('srFix') : t('srNew'))} · ${esc(f.prodDay)} ${esc(t('shift_' + (f.period === 'N' ? 'N' : 'D')))}</h4><div class="grid2">
       <label class="fld req">${esc(t('line'))}<select data-sr="lineId" ${dis}>${lineOpts(f.lineId)}</select></label>
       <label class="fld req">${esc(t('srKind'))}<select data-sr="srKind" ${dis}>${P.SR_KINDS.map(k => opt(k, f.srKind, t('srKind_' + k))).join('')}</select></label>
-      ${f.srKind === 'product' ? `<label class="fld req">${esc(t('product'))}<select data-sr="productId" ${dis}><option value="">—</option>${C.products().map(p => opt(p.id, f.productId, C.prodName(p.id))).join('')}</select></label>` : ''}
+      ${f.srKind === 'product' ? `<label class="fld req">${esc(t('product'))}<select data-sr="productId" ${dis}><option value="">—</option>${comboOpts(comboOf(f))}</select></label>` : ''}
       <label class="fld req">${esc(t('srPoint'))}<select data-sr="point" ${dis}>${P.SR_POINTS.map(k => opt(k, f.point, t('srPoint_' + k))).join('')}</select></label>
       <label class="fld req">${esc(t('srValue'))}<input inputmode="decimal" data-sr="valueKg" value="${esc(f.valueKg)}"></label>
       <label class="fld req">${esc(t('name'))}<input data-sr="by" value="${esc(f.by)}"></label></div>
@@ -1616,7 +1648,7 @@ window.ProdUI = function (C) {
     if (e.length) return C.toast(t('fillFields') + ': ' + e.map(x => t(x)).join(', '));
     const tms = now(), start = shiftRange(f.prodDay, f.period)[0];
     const rec = Object.assign(base(tms), {
-      srKind: f.srKind, meter: f.srKind === 'grain' ? 'B1' : null, lineId: f.lineId, productId: f.srKind === 'product' ? f.productId : null,
+      srKind: f.srKind, meter: f.srKind === 'grain' ? 'B1' : null, lineId: f.lineId, productId: f.srKind === 'product' ? f.productId : null, colour: f.srKind === 'product' ? (f.colour || '') : null,
       point: f.point, valueKg: P.num(f.valueKg, 'kg'), t: tms, by: String(f.by).trim(),
       prodDay: f.prodDay, period: f.period, shift: f.prodDay + '/' + f.period, crew: L.crewOfTime(start),
       replaces: f.replaces || null, reason: f.replaces ? String(f.reason).trim() : null
@@ -1656,7 +1688,7 @@ window.ProdUI = function (C) {
           <label class="fld req">${esc(t('startTime'))}<input type="time" data-lf="startTime" value="${esc(f.startTime || '')}"></label>
           <label class="fld req">${esc(t('endTime'))}<input type="time" data-lf="endTime" value="${esc(f.endTime || '')}"></label>
           <label class="fld">${esc(t('qtyKg'))} <small>${esc(t('optional'))}</small><input inputmode="decimal" data-lf="qtyKg" value="${esc(f.qtyKg)}"></label>
-          <label class="fld">${esc(t('product'))}<select data-lf="productId"><option value="">—</option>${C.products().map(p => `<option value="${esc(p.id)}" ${f.productId === p.id ? 'selected' : ''}>${esc(C.prodName(p.id))}</option>`).join('')}</select></label>` : ''}
+          <label class="fld">${esc(t('product'))}<select data-lf="productId"><option value="">—</option>${comboOpts(comboOf(f))}</select></label>` : ''}
       </div>
       <label class="fld ${f.type && f.type !== 'housekeeping' && f.type !== 'reprocessing' ? 'req' : ''}">${esc(t('description'))}<textarea rows="2" data-lf="description">${esc(f.description)}</textarea></label>
       ${byFld('doneBy', f)}
@@ -1689,7 +1721,7 @@ window.ProdUI = function (C) {
       const e = P.validateActivity(f);
       if (e.length) return C.toast(t('fillFields') + ': ' + e.map(x => t('f_' + x)).join(', '));
       rec = Object.assign(base(tms), { kind: 'activity', t: tms, lineId: f.lineId, type: f.type, floor: f.type === 'housekeeping' ? f.floor.trim() : '',
-        qtyKg: f.type === 'reprocessing' && String(f.qtyKg || '').trim() ? P.num(f.qtyKg, 'kg') : null, productId: f.type === 'reprocessing' ? f.productId : '',
+        qtyKg: f.type === 'reprocessing' && String(f.qtyKg || '').trim() ? P.num(f.qtyKg, 'kg') : null, productId: f.type === 'reprocessing' ? f.productId : '', colour: f.type === 'reprocessing' ? (f.colour || '') : '',
         bags: f.type === 'reprocessing' ? P.num(f.bags) : null, startTime: f.type === 'reprocessing' ? f.startTime : null, endTime: f.type === 'reprocessing' ? f.endTime : null,
         durationMin: f.type === 'reprocessing' ? P.reprocMins(f.startTime, f.endTime) : null,
         description: f.description.trim(), by: f.by.trim() });
@@ -1766,7 +1798,7 @@ window.ProdUI = function (C) {
         j.sourceComps ? Object.keys(j.sourceComps).map(k => k + ': ' + compText(j.sourceComps[k])).join(' | ') : '', (j.tempered || []).join(', '), (j.bins || []).join(', '), j.m0, j.impurities, j.m1, P.feedKghOf(j), j.waterLh, j.waterL, isNum(j.waterAddedL) ? j.waterAddedL : '',
         j.recipe && P.recipeSet(j.recipe) ? j.recipe.colours.join('/') + ' · ' + j.recipe.grades.join('/') : '',
         (j.offRecipe || []).map(x => x.bin || x.silo).join(', ') + (j.offRecipeAuth ? ' (' + j.offRecipeAuth.by + ': ' + j.offRecipeAuth.reason + ')' : ''),
-        P.jobOutputs(j).map(o => C.prodName(o.productId) + ' ' + (isNum(o.extraction) ? o.extraction + ' %' : '—') + ' · ' + (isNum(o.expectedKg) ? o.expectedKg + ' kg' : '—') + ' → ' + (o.bins || []).join('/')).join(' | '),
+        P.jobOutputs(j).map(o => C.prodCombo(o.productId, o.colour) + ' ' + (isNum(o.extraction) ? o.extraction + ' %' : '—') + ' · ' + (isNum(o.expectedKg) ? o.expectedKg + ' kg' : '—') + ' → ' + (o.bins || []).join('/')).join(' | '),
         isNum(j.extraction) ? j.extraction : '', isNum(j.expectedKg) ? j.expectedKg : '', isNum(j.actualKg) ? j.actualKg : '', j.closeNote || ''])]);
     const mvs = (S.moves || []).filter(m => inShift(m, ls, range)).sort((a, b) => a.t - b.t);
     add(t('x_moves'), [[t('dateTime'), t('crew'), t('type'), t('dirtyBin'), t('silo'), 'kg', t('colour'), t('grade'), t('name')],
@@ -1968,8 +2000,7 @@ window.ProdUI = function (C) {
               <label class="fld req">${esc(t('outDest'))}<select id="ba_dest">${P.OUT_DESTS.map(d => `<option value="${d}">${esc(t('dest_' + d))}</option>`).join('')}</select></label></div>
               <label class="fld">${esc(t('notes'))}<input id="ba_note"></label>` : ''}
             ${mine === 'qty' ? `<label class="fld req">${esc(t('binQtyKg'))}<input inputmode="decimal" id="ba_qkg"></label>` : ''}
-            ${mine === 'set' || (mine === 'qty' && !st.productId) ? `<label class="fld ${mine === 'set' ? 'req' : ''}">${esc(t('product'))}<select id="ba_prod"><option value="">—</option>${C.products().map(p => `<option value="${esc(p.id)}">${esc(C.prodName(p.id))}</option>`).join('')}</select></label>
-              ${mine === 'set' ? `<label class="fld">${esc(t('colour'))}<select id="ba_col"><option value="">—</option>${PTYPES.map(c => `<option value="${c}">${esc(typeName(c))}</option>`).join('')}</select></label>` : ''}` : ''}
+            ${mine === 'set' || (mine === 'qty' && !st.productId) ? `<label class="fld ${mine === 'set' ? 'req' : ''}">${esc(t('product'))}<select id="ba_prod"><option value="">—</option>${comboOpts('')}</select></label>` : ''}
             ${mine === 'empty' ? `<p class="sub">${esc(t('emptyBinNote'))}</p>` : ''}${C.pinFld('ba_pin')}
             <button class="btn primary small" data-pact="${mine === 'set' ? 'setbin' : mine === 'out' ? 'outbin' : mine === 'qty' ? 'qtybin' : 'emptybin'}">${esc(t('save'))}</button> <button class="btn ghost small" data-pact="cancelba">${esc(t('cancel'))}</button></div>`
           : `<div class="row">${st.productId ? btn('out', '', 'binOutBtn') + btn('empty', 'ghost', 'binEmptyBtn') : ''}${btn('set', 'ghost', 'binSetBtn')}${btn('qty', '', 'binQtyBtn')}</div>`}</div>`;
@@ -1990,15 +2021,21 @@ window.ProdUI = function (C) {
     return `<section class="card"><h3>${esc(t('ptab_bins'))}</h3><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('product'))}</th><th>${esc(t('quantityKg'))}</th><th>${esc(t('dateFilled'))}</th><th>${esc(t('holdCol'))}</th></tr>
       ${rows.map(r => { const x = f ? (f[r.id] || {}) : null;
         return `<tr><td><b>${esc(r.id)}</b></td>
-          <td>${x ? `${r.productId ? esc(C.prodName(r.productId)) : `<select data-pq="${esc(r.id)}|productId"><option value="">${esc(t('product'))}</option>${C.products().map(pp => `<option value="${esc(pp.id)}" ${x.productId === pp.id ? 'selected' : ''}>${esc(C.prodName(pp.id))}</option>`).join('')}</select>`}
-            <select data-pq="${esc(r.id)}|colour" aria-label="${esc(t('colour'))}">${opt(PTYPES, x.colour !== undefined ? x.colour : r.colour, typeName)}</select>` : esc(prodLabel(r))}</td>
+          <td>${x ? `<select data-pq="${esc(r.id)}|combo" aria-label="${esc(t('product'))}"><option value="">${esc(t('product'))}</option>${comboOpts(x.combo !== undefined ? x.combo : r.productId && r.colour ? r.productId + '|' + r.colour : '', r.productId)}</select>` : esc(prodLabel(r))}</td>
           <td>${x ? `<input inputmode="decimal" data-pq="${esc(r.id)}|kg" value="${esc(x.kg || '')}" style="max-width:100px">` : isNum(r.kg) ? fmtKg(r.kg) : '—'}</td>
           <td>${r.filled ? esc(C.fmtDT(r.filled).slice(0, 10)) : '—'}</td><td>${r.hold ? `<span class="chip d-reject">${esc(t('onHold'))}</span>` : '—'}</td></tr>`; }).join('')}</table></div>
       ${f ? `${C.pinFld('pq_pin')}<button class="btn primary big" data-pact="pqsave">${esc(t('save'))}</button><button class="btn ghost" data-pact="pqcancel">${esc(t('cancel'))}</button>`
         : `<button class="btn primary" data-pact="pqnew">${esc(t('pqNew'))}</button>`}
       <h4>${esc(t('prodTotals'))}</h4>${prodColourTotals(rows)}</section>`;
   }
-  const prodLabel = r => r.productId ? C.prodName(r.productId) + (r.colour ? ' · ' + typeName(r.colour) : '') : '—';
+  // Zhax 22-12-2026: produto e cor num só nome, como na folha de produção: «Fuba Amarela 2», «Fuba Branca 1» (outros: «Nome · cor»)
+  const comboName = C.prodCombo;
+  const prodLabel = r => r.productId ? comboName(r.productId, r.colour) : '—';
+  // uma lista: cada produto em cada cor (valor «produto|cor»); só do produto da bin quando ela já o tem
+  const comboOpts = C.comboOpts, splitCombo = C.splitCombo;
+  const comboOf = o => o && o.productId ? o.productId + '|' + (o.colour || '') : '';
+  // produto escolhido na lista única → productId + colour no objecto do formulário
+  const setCombo = (o, v) => { const c = splitCombo(v); o.productId = c.productId; o.colour = c.colour; };
   function prodColourTotals(rows) {
     const T = {}; rows.forEach(r => { if (!isNum(r.kg) || !r.productId) return; const k = prodLabel(r); T[k] = (T[k] || 0) + r.kg; });
     const ks = Object.keys(T).sort();
@@ -2009,8 +2046,9 @@ window.ProdUI = function (C) {
     const f = S.pqForm, w = await whoP('pq_pin'); if (!w) return;
     const levels = {};
     S.cfgP.bins.forEach(b => { const x = f[b.id] || {}; if (String(x.kg || '').trim() !== '') { const r = productRow(b);
-      const pid = r.productId || x.productId || '', g = /([12])$/.exec(pid);
-      levels[b.id] = { kg: x.kg, productId: pid, colour: x.colour !== undefined ? x.colour : r.colour, grade: g ? g[1] : r.grade }; } });   // grau = o do produto
+      const cb = x.combo !== undefined ? splitCombo(x.combo) : { productId: '', colour: r.colour };
+      const pid = r.productId || cb.productId || '', g = /([12])$/.exec(pid);
+      levels[b.id] = { kg: x.kg, productId: pid, colour: cb.colour || r.colour || '', grade: g ? g[1] : r.grade }; } });   // grau = o do produto
     if (!Object.keys(levels).length) return C.toast(t('pqNone'));
     S.pqForm = null;
     return stockSave({ levels, by: w.title, scope: 'products' });
@@ -2041,7 +2079,7 @@ window.ProdUI = function (C) {
           const kgCell = dip ? `<label class="fld">${esc(t('dipD'))}<input inputmode="decimal" data-stk="${esc(b.id)}|dipM" value="${esc(x.dipM || '')}"></label><small id="dipkg_${esc(b.id)}">${dipKgText(x.dipM, dk)}</small>`
             : `<input inputmode="decimal" data-stk="${esc(b.id)}|kg" value="${esc(x.kg || '')}">`;
           return `<tr><td><b>${esc(b.id)}</b><br><small>${isNum(b.capKg) ? fmtKg(b.capKg) + ' kg' : ''}</small></td><td>${kgCell}</td>${k === 'product'
-            ? `<td><select data-stk="${esc(b.id)}|productId"><option value="">—</option>${C.products().map(p => `<option value="${esc(p.id)}" ${x.productId === p.id ? 'selected' : ''}>${esc(C.prodName(p.id))}</option>`).join('')}</select></td>` : ''}</tr>`; }).join('') + '</table>';
+            ? `<td><select data-stk="${esc(b.id)}|productId"><option value="">—</option>${comboOpts(comboOf(x))}</select></td>` : ''}</tr>`; }).join('') + '</table>';
     });
     return h + `${C.pinFld('stk_pin')}
       <button class="btn primary big" data-pact="stocksave">${esc(t('save'))}</button><button class="btn ghost" data-pact="stockcancel">${esc(t('cancel'))}</button></section>`;
@@ -2060,7 +2098,7 @@ window.ProdUI = function (C) {
     const kg = (($('#ba_qkg') || {}).value || '').trim();
     if (!kg) return C.toast(t('binQtyKg'));
     const w = await whoP('ba_pin'); if (!w) return;
-    return stockSave({ levels: { [a.id]: { kg, productId: st.productId || (($('#ba_prod') || {}).value) || '' } }, by: w.title, scope: 'bin' });
+    return stockSave({ levels: { [a.id]: Object.assign({ kg, productId: st.productId || splitCombo(($('#ba_prod') || {}).value).productId || '' }, st.productId ? {} : { colour: splitCombo(($('#ba_prod') || {}).value).colour }) }, by: w.title, scope: 'bin' });
   }
   async function stockSave(fo) {
     const f = fo || S.stockForm;
@@ -2071,7 +2109,7 @@ window.ProdUI = function (C) {
     const tms = now(), by = String(f.by).trim();
     // leitura + conteúdo das bins de produto (SET/EMPTY), tudo-ou-nada
     const ops = [{ store: 'binStock', op: 'add', obj: Object.assign(base(tms), { kind: 'stock', t: tms, levels: r.values, by, scope: f.scope || 'all', warnings: r.warnings.map(w => w.code + ':' + w.bin) }) }].concat(r.binOps.map((o, i) =>
-      ({ store: 'binEvents', op: 'add', obj: Object.assign(base(tms), { binId: o.binId, type: o.type, productId: o.productId, t: tms, seq: i + 1, by, previous: o.previous, source: 'stock' }) })));
+      ({ store: 'binEvents', op: 'add', obj: Object.assign(base(tms), { binId: o.binId, type: o.type, productId: o.productId, colour: ((fo.levels || {})[o.binId] || {}).colour || '', t: tms, seq: i + 1, by, previous: o.previous, source: 'stock' }) })));
     try { await DB.batch(ops); } catch (e) { return C.toast(t('saveFailed')); }
     S.operator = String(f.by).trim(); await DB.setConfig('operator', S.operator);
     if (fo) S.binAct = null; else S.stockForm = null; await reload();
@@ -2101,11 +2139,11 @@ window.ProdUI = function (C) {
     }
     let productId = null;
     if (mode === 'set') {
-      productId = $('#ba_prod').value;
+      productId = splitCombo($('#ba_prod').value).productId;
       if (!productId) return C.toast(t('selectProductFirst'));
     }
     const tms = now();
-    const colour = mode === 'set' ? (($('#ba_col') || {}).value || '') : '';   // Zhax 14-12-2026: produto com cor
+    const colour = mode === 'set' ? splitCombo($('#ba_prod').value).colour : '';   // Zhax 14-12-2026: produto com cor (22-12: uma só lista)
     try { await DB.add('binEvents', Object.assign(base(tms), { binId: id, type: mode === 'set' ? 'SET' : 'EMPTY', productId, colour, t: tms, seq: 0, by, previous: st.productId })); }
     catch (e) { return C.toast(t('saveFailed')); }
     S.binAct = null; await reload(); C.toast(t('saved')); keepScroll();
@@ -2333,6 +2371,7 @@ window.ProdUI = function (C) {
       case 'clsave': return saveClean();
       case 'mqstage': S.mqStage = el.dataset.v; S.mqForm = {}; keepScroll(); return;
       case 'mqsave': return saveMaizeQc();
+      case 'mqwa': return fillMaizeQcFromWa();
       case 'addoutput': S.jobForm.outputs.push(newOutput()); keepScroll(); return;
       case 'newtransfer': newTransferForm(); keepScroll(); return;
       case 'stocknew': newStockForm(); keepScroll(); return;
@@ -2394,7 +2433,7 @@ window.ProdUI = function (C) {
   function stockField(el) {
     const k = el.dataset.stk;
     if (k === 'by') { S.stockForm.by = el.value; return; }
-    const [id, f] = k.split('|'); S.stockForm.levels[id] = Object.assign({}, S.stockForm.levels[id], { [f]: el.value });
+    const [id, f] = k.split('|'); S.stockForm.levels[id] = Object.assign({}, S.stockForm.levels[id], f === 'productId' ? splitCombo(el.value) : { [f]: el.value });
     if (f === 'dipM') { const o = $('#dipkg_' + CSS.escape(id)); if (o) o.innerHTML = dipKgText(el.value, P.dipKg(el.value)); }
   }
   function onInput(el) {
@@ -2448,7 +2487,7 @@ window.ProdUI = function (C) {
     if (el.id === 'pm_group') { S.procForm = { group: el.value }; keepScroll(); return true; }
     if (el.id === 'pm_section' || el.id === 'pm_task') { S.procForm = Object.assign(S.procForm || {}, el.id === 'pm_task' ? { task: el.value } : { section: el.value }); return true; }
     if (el.id === 'shDay' || el.id === 'shPeriod') { const s = shiftSel(); if (el.id === 'shDay') { if (el.value) s.day = el.value; } else s.period = el.value === 'N' ? 'N' : 'D'; keepScroll(); return true; }
-    if (el.dataset.jo && S.jobForm) { const [i, k] = el.dataset.jo.split('|'); if (S.jobForm.outputs[+i]) S.jobForm.outputs[+i][k] = el.value; keepScroll(); return true; }
+    if (el.dataset.jo && S.jobForm) { const [i, k] = el.dataset.jo.split('|'); const o = S.jobForm.outputs[+i]; if (o) { if (k === 'productId') setCombo(o, el.value); else o[k] = el.value; } keepScroll(); return true; }
     if (el.dataset.ctx) { saveCtx(el.dataset.ctx, el.type === 'checkbox' ? el.checked : el.value.trim().slice(0, 40)); return true; }
     if (el.dataset.jf && S.jobForm) {
       const k = el.dataset.jf;
@@ -2463,8 +2502,8 @@ window.ProdUI = function (C) {
     }
     if (el.dataset.jfl && S.jobForm) { S.jobForm.leader = el.value; const b = $('#jobCheck'); if (b) b.innerHTML = jobCheckHtml(); return true; }
     if (el.dataset.trf && S.trForm) { S.trForm[el.dataset.trf] = el.type === 'checkbox' ? el.checked : el.value; keepScroll(); return true; }
-    if (el.dataset.lf && S.logForm && el.tagName === 'SELECT') { S.logForm[el.dataset.lf] = el.value; keepScroll(); return true; }
-    if (el.dataset.sr && S.srForm && el.tagName === 'SELECT') { S.srForm[el.dataset.sr] = el.value; keepScroll(); return true; }
+    if (el.dataset.lf && S.logForm && el.tagName === 'SELECT') { if (el.dataset.lf === 'productId') setCombo(S.logForm, el.value); else S.logForm[el.dataset.lf] = el.value; keepScroll(); return true; }
+    if (el.dataset.sr && S.srForm && el.tagName === 'SELECT') { if (el.dataset.sr === 'productId') setCombo(S.srForm, el.value); else S.srForm[el.dataset.sr] = el.value; keepScroll(); return true; }
     if (el.dataset.stk && S.stockForm) { stockField(el); return true; }
     if (el.id === 'importSilos') { importSilos(el.files[0]); el.value = ''; return true; }
     return false;
@@ -2481,5 +2520,5 @@ window.ProdUI = function (C) {
     return null;
   }
   const newRec = tms => base(tms);
-  return { syncDays, refreshSilos, sessionShift, shiftFields, weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, stockDue, uploadIssue, newRec };
+  return { saveMaizeQcRec, syncDays, refreshSilos, sessionShift, shiftFields, weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, stockDue, uploadIssue, newRec };
 };

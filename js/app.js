@@ -33,6 +33,18 @@
   const product = id => L.findProduct(S.cfg, id);
   const lineName = id => { const l = S.cfg.lines.find(x => x.id === id); return l ? l.name : id; };
   const prodName = id => t('prod_' + id);
+  // Zhax 22-12-2026: um só nome de produto com a cor em todas as listas e relatórios: «Fuba Amarela 2», «Super Fuba Branca»;
+  // os outros produtos «Nome · cor». Lista = cada produto em cada cor (valor «produto|cor»).
+  const PCOLS = ['Amarelo', 'Branco'], FUBA_COL = { Amarelo: 'Amarela', Branco: 'Branca' };
+  // Zhax 22-12-2026 (15:31): todos os produtos com cor, também no OEE. Os mesmos nomes nos relatórios (fmip_consolidate PROD_PT).
+  const COL_NAMES = { super: ['Super fuba Amarela', 'Super fuba Branca'], fuba1: ['Fuba Amarela 1', 'Fuba Branca 1'], fuba2: ['Fuba Amarela 2', 'Fuba Branca 2'],
+    integral: ['Integral Amarela', 'Integral Branca'], animal: ['Ração Animal Amarela', 'Ração Animal Branca'], brew_grits: ['Grits Cervejeira Amarela', 'Grits Cervejeira Branca'],
+    snack_grits: ['Grits Snack Amarela', 'Grits Snack Branca'], maize_rice: ['Arroz de Milho Amarelo', 'Arroz de Milho Branco'] };
+  const prodCombo = (pid, col) => { const n = prodName(pid), k = col === 'Amarelo' ? 0 : col === 'Branco' ? 1 : -1;
+    return k < 0 ? n : COL_NAMES[pid] ? COL_NAMES[pid][k] : /\bFuba\b/.test(n) && FUBA_COL[col] ? n.replace(/\bFuba\b/, 'Fuba ' + FUBA_COL[col]) : n + ' · ' + t('ty_' + col); };
+  const comboOpts = (sel, onlyPid, filter) => products().filter(p => (!onlyPid || p.id === onlyPid) && (!filter || filter(p))).map(p => PCOLS.map(c => { const v = p.id + '|' + c;
+    return `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(prodCombo(p.id, c))}</option>`; }).join('')).join('');
+  const splitCombo = v => { const i = String(v || '').lastIndexOf('|'); return i < 0 ? { productId: v || '', colour: '' } : { productId: v.slice(0, i), colour: v.slice(i + 1) }; };
   const PHYS_SET = { odour: 1, colour: 1 };
   function anyLabel(p, prod) { return PHYS_SET[p] ? t('ph_' + p) : paramLabel(p, prod); }
   function paramLabel(p, prod) {
@@ -453,12 +465,15 @@
   }
   // wsl (Zhax, 03-12-2026): Definições só abrem com PIN (Supervisor, Chief Miller, Head Miller ou PM); sem nenhum PIN definido abrem livres
   const SET_VIEWS = ['settings', 'limits', 'prodset', 'codes'];
-  const settingsOpen = () => !!S.setOpen || !PIN_ROLES.some(k => S.rolePins[k]);
+  // Zhax 22-12-2026: com a sessão de Início activa numa função com direito às Definições, abre sem voltar a pedir o PIN
+  const setRoles = () => S.rolePins.admin ? ADMIN_ROLES : TOP_ROLES;
+  const sessSettings = () => sessionOk() && setRoles().indexOf(S.session.role) >= 0;
+  const settingsOpen = () => !!S.setOpen || !PIN_ROLES.some(k => S.rolePins[k]) || sessSettings();
   const viewSetLock = () => `<section class="card"><h2>${esc(t('nav_settings'))}</h2><p class="sub">${esc(t(S.rolePins.admin ? 'setAdminOnly' : 'setAdminFirst'))}</p>${pinFld('setPin')}
       <button class="btn primary" id="setUnlock">${esc(t('setOpen'))}</button></section>`;
   async function setUnlock() {
     // Zhax 18-12-2026: Definições só para o Administrador (enquanto não houver PIN de Administrador, abrem com os quatro de cima)
-    const w = await who(($('#setPin') || {}).value, S.rolePins.admin ? ADMIN_ROLES : TOP_ROLES, 'settings', true); if (w.err) return toast(w.err);
+    const w = await who(($('#setPin') || {}).value, setRoles(), 'settings', true); if (w.err) return toast(w.err);
     S.setOpen = true; render(); window.scrollTo(0, 0);
   }
   function view0() {
@@ -563,19 +578,19 @@
     const day = shiftFieldsFor(Date.now()).prodDay;
     const sup = new Set(S.samples.filter(x => x.correctsId).map(x => x.correctsId));
     const list = S.samples.filter(x => L.recDay(x) === day && !sup.has(x.id)).sort((x, y) => x.t - y.t);
-    const byP = {}; list.forEach(x => { (byP[x.productId] = byP[x.productId] || []).push(x); });
+    const byP = {}; list.forEach(x => { const k = x.productId + '|' + (x.fubaType || ''); (byP[k] = byP[k] || []).push(x); });   // 22-12-2026: por produto e cor
     const ids = Object.keys(byP);
     if (!ids.length) return `<section class="card"><h3>${esc(t('hourlyTitle'))}</h3><p class="sub">${esc(t('noRecords'))}</p></section>`;
-    return `<section class="card"><h3>${esc(t('hourlyTitle'))}</h3>${ids.map(pid => {
-      const prod = product(pid), rows = byP[pid];
+    return `<section class="card"><h3>${esc(t('hourlyTitle'))}</h3>${ids.map(key => {
+      const cb = splitCombo(key), pid = cb.productId, prod = product(pid), rows = byP[key];
       const ps = L.PARAMS.filter(p => rows.some(r => r.values && isNum(r.values[p])));
       const hasCol = rows.some(r => r.physical && isNum(r.physical.colour));
       const avg = p => { const v = rows.map(r => r.values && r.values[p]).filter(isNum); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
       const cAvg = (() => { const v = rows.map(r => r.physical && r.physical.colour).filter(isNum); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; })();
       const f2 = v => v === null ? '—' : fmtNum(Math.round(v * 100) / 100);
-      return `<h4>${esc(prodName(pid))}</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('time'))}</th><th>${esc(t('bin'))}</th><th>${esc(t('fubaType'))}</th>${ps.map(p => `<th>${esc(paramLabel(p, prod))}</th>`).join('')}${hasCol ? `<th>${esc(t('ph_colour'))}</th>` : ''}<th></th></tr>
-        ${rows.map(r => `<tr><td>${esc(fmtTime(r.t))}</td><td>${esc(sampleBins(r).join(', ') || '—')}</td><td>${esc(r.fubaType ? t('ty_' + r.fubaType) : '—')}</td>${ps.map(p => `<td class="${r.results && r.results[p] ? decCls(r.results[p].decision) : ''}">${r.values && isNum(r.values[p]) ? esc(fmtNum(r.values[p])) : '—'}</td>`).join('')}${hasCol ? `<td>${r.physical && isNum(r.physical.colour) ? r.physical.colour : '—'}</td>` : ''}<td><span class="chip ${decCls(r.decision)}">${esc(decLabel(r.decision))}</span></td></tr>`).join('')}
-        <tr><td colspan="3"><b>${esc(t('cumAvg'))} (${rows.length})</b></td>${ps.map(p => `<td><b>${esc(f2(avg(p)))}</b></td>`).join('')}${hasCol ? `<td><b>${esc(f2(cAvg))}</b></td>` : ''}<td></td></tr></table></div>`; }).join('')}</section>`;
+      return `<h4>${esc(prodCombo(pid, cb.colour))}</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('time'))}</th><th>${esc(t('bin'))}</th>${ps.map(p => `<th>${esc(paramLabel(p, prod))}</th>`).join('')}${hasCol ? `<th>${esc(t('ph_colour'))}</th>` : ''}<th></th></tr>
+        ${rows.map(r => `<tr><td>${esc(fmtTime(r.t))}</td><td>${esc(sampleBins(r).join(', ') || '—')}</td>${ps.map(p => `<td class="${r.results && r.results[p] ? decCls(r.results[p].decision) : ''}">${r.values && isNum(r.values[p]) ? esc(fmtNum(r.values[p])) : '—'}</td>`).join('')}${hasCol ? `<td>${r.physical && isNum(r.physical.colour) ? r.physical.colour : '—'}</td>` : ''}<td><span class="chip ${decCls(r.decision)}">${esc(decLabel(r.decision))}</span></td></tr>`).join('')}
+        <tr><td colspan="2"><b>${esc(t('cumAvg'))} (${rows.length})</b></td>${ps.map(p => `<td><b>${esc(f2(avg(p)))}</b></td>`).join('')}${hasCol ? `<td><b>${esc(f2(cAvg))}</b></td>` : ''}<td></td></tr></table></div>`; }).join('')}</section>`;
   }
   function viewSample() { return PU.holdsCard() + viewSample0() + hourlyTable() + PU.maizeQcCard() + daySamples(); }   // v2.23.0
   function viewSample0() {
@@ -594,9 +609,8 @@
       ${f.correctsId ? `<label class="fld req">${esc(t('correctionReason'))}<input id="f_reason" value="${esc(f.reason)}"></label>` : ''}
       <div class="grid2">
         <label class="fld">${esc(t('line'))}<select id="f_line" ${f.correctsId ? 'disabled' : ''}>${S.cfg.lines.map(l => `<option value="${esc(l.id)}" ${l.id === f.lineId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
-        <label class="fld">${esc(t('product'))}<select id="f_prod" ${f.correctsId ? 'disabled' : ''}>${products().map(p => `<option value="${esc(p.id)}" ${p.id === f.productId ? 'selected' : ''}>${esc(prodName(p.id))}</option>`).join('')}</select></label>
+        <label class="fld req">${esc(t('product'))}<select id="f_prod"><option value="">—</option>${comboOpts(f.productId + '|' + (f.fubaType || ''), f.correctsId ? f.productId : null)}</select></label>
         <label class="fld">${esc(t('sampleTime'))}<input type="datetime-local" id="f_time" value="${esc(f.time)}"></label>
-        <label class="fld req">${esc(t('fubaType'))}<select id="f_fcol"><option value="">—</option>${['Branco', 'Amarelo'].map(x => `<option value="${x}" ${f.fubaType === x ? 'selected' : ''}>${esc(t('ty_' + x))}</option>`).join('')}</select></label>
         <div class="fld req"><span>${esc(t('destBins'))}</span><div class="row">${(f.binIds || []).map(b => `<span class="chip">${esc(b)} <button class="btn ghost small" data-fbinrm="${esc(b)}" aria-label="x">✕</button></span>`).join(' ') || '—'}</div>
           <select id="f_binadd"><option value="">${esc(t('addBin'))}</option>${PU.productBinIds().filter(x => (f.binIds || []).indexOf(x) < 0).map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select></div>
         ${pinFld('f_pin')}
@@ -708,19 +722,29 @@
       const base = { msg: m, t: tms, timeErr };
       m.errors.forEach(e => rows.push(Object.assign({}, base, { kind: 'error', code: e.code, text: e.text, ok: false })));
       m.samples.forEach(s => {
-        const prod = product(s.productId);
+        // Zhax 22-12-2026: cor e grau da fuba (ex.: «Fuba Amarela 1») — da mensagem quando lá estão, senão escolhidos no ecrã
+        const fromMsg = s.productLabel && /^fuba\b/.test(window.WaImport.norm(s.productLabel));
+        const pid = s.productId || (fromMsg ? w.productId : null), colour = s.colour || (fromMsg ? w.fubaType : '') || '';
+        const prod = product(pid);
         const ev = prod ? L.evaluateSample(prod, s.values, {}) : null;
-        const dup = S.samples.some(x => x.lineId === w.lineId && x.productId === s.productId && x.t === tms);
-        const why = timeErr || (!prod ? 'wa_product_missing' : ev.errors.length ? 'fixInvalid' : dup ? 'wa_dup' : null);
-        rows.push(Object.assign({}, base, { kind: 'sample', productId: s.productId, ev, ok: !why, why }));
+        const dup = S.samples.some(x => x.lineId === w.lineId && x.productId === pid && x.t === tms);
+        const why = timeErr || (!pid && fromMsg ? 'wa_pick_grade' : !prod ? 'wa_product_missing' : fromMsg && !colour ? 'wa_pick_colour' : ev.errors.length ? 'fixInvalid' : dup ? 'wa_dup' : null);
+        rows.push(Object.assign({}, base, { kind: 'sample', productId: pid, fubaType: colour, ev, ok: !why, why }));
       });
       if (m.maize.dry != null || m.maize.wet != null) {
         const j = jobAt(w.lineId, tms);
         const dry = m.maize.dry != null ? L.num(m.maize.dry) : null, wet = m.maize.wet != null ? L.num(m.maize.wet) : null;
         const bad = [dry, wet].some(v => v !== null && (isNaN(v) || v < 0 || v >= 100));
         const dup = j && (j.readings || []).some(r => r.kind === 'lab' && r.t === tms);
-        const why = timeErr || (bad ? 'fixInvalid' : !j ? 'wa_no_job' : j.status !== 'running' && dry !== null ? 'wa_job_closed' : dup ? 'wa_dup' : null);
-        rows.push(Object.assign({}, base, { kind: 'maize', dry, wet, jobUid: j ? j.uid : null, ok: !why, why }));
+        if (!j) {   // Zhax 22-12-2026: sem trabalho aberto, a humidade do milho grava-se como amostra de grão (etapas D/M→C/M e C/M→B1)
+          const needs = (dry !== null && (!w.dmBin || !w.cmBin)) || (wet !== null && !w.cmBin);
+          const dupQ = (S.shiftLog || []).some(x => x.kind === 'maizeQc' && x.source === 'whatsapp' && x.t === tms);
+          const whyQ = timeErr || (bad ? 'fixInvalid' : needs ? 'wa_pick_mzbins' : dupQ ? 'wa_dup' : null);
+          rows.push(Object.assign({}, base, { kind: 'maizeQc', dry, wet, ok: !whyQ, why: whyQ }));
+          return;
+        }
+        const why = timeErr || (bad ? 'fixInvalid' : j.status !== 'running' && dry !== null ? 'wa_job_closed' : dup ? 'wa_dup' : null);
+        rows.push(Object.assign({}, base, { kind: 'maize', dry, wet, jobUid: j.uid, ok: !why, why }));
       }
     });
     w.rows = rows;
@@ -733,9 +757,10 @@
       const when = esc(fmtTime(r.t)) + (r.msg.header ? ` <small>(${esc(r.msg.header.sender)} ${esc(r.msg.header.time)})</small>` : '');
       if (r.kind === 'error') return `<div class="rowitem"><b>${when}</b> · <span class="chip d-reject">${esc(t(r.code))}</span> <small>${esc(r.text || '')}</small></div>`;
       const status = r.ok ? `<span class="chip d-accept">${esc(t('waWillImport'))}</span>` : `<span class="chip ${r.why === 'wa_dup' ? 'd-record' : 'd-warn'}">${esc(t(r.why))}</span>`;
+      if (r.kind === 'maizeQc') return `<div class="rowitem"><b>${when}</b> · ${esc(t('waMaizeQc'))}: ${r.dry !== null ? esc(t('mqs_dm_cm')) + ' ' + esc(fmtNum(r.dry)) + ' %' : ''}${r.dry !== null && r.wet !== null ? ' · ' : ''}${r.wet !== null ? esc(t('mqs_cm_b1')) + ' ' + esc(fmtNum(r.wet)) + ' %' : ''} ${status}</div>`;
       if (r.kind === 'maize') return `<div class="rowitem"><b>${when}</b> · ${esc(t('waMaize'))}: ${esc(t('waDry'))} ${r.dry !== null ? esc(fmtNum(r.dry)) + ' %' : '—'} · ${esc(t('waWet'))} ${r.wet !== null ? esc(fmtNum(r.wet)) + ' %' : '—'} ${status}</div>`;
       const vals = r.ev ? Object.keys(r.ev.values).map(p => `${esc(paramLabel(p, product(r.productId)))} ${esc(fmtNum(r.ev.values[p]))}${r.ev.results[p] ? ` <span class="chip ${decCls(r.ev.results[p].decision)}">${esc(decLabel(r.ev.results[p].decision))}</span>` : ''}`).join(' · ') : '';
-      return `<div class="rowitem"><div class="row between"><span><b>${when}</b> · ${esc(prodName(r.productId))}${r.ev ? ` · <span class="chip ${decCls(r.ev.decision)}">${esc(decLabel(r.ev.decision))}</span>` : ''}</span>${status}</div><small>${vals}</small></div>`;
+      return `<div class="rowitem"><div class="row between"><span><b>${when}</b> · ${esc(r.productId ? prodCombo(r.productId, r.fubaType) : t('waFubaNoGrade') + (r.fubaType ? ' · ' + t('ty_' + r.fubaType) : ''))}${r.ev ? ` · <span class="chip ${decCls(r.ev.decision)}">${esc(decLabel(r.ev.decision))}</span>` : ''}</span>${status}</div><small>${vals}</small></div>`;
     };
     return `<section class="card"><h2>${esc(t('waTitle'))}</h2>
       <div class="grid2">
@@ -744,6 +769,13 @@
         ${pinFld('waPin')}</div>
       <div class="fld req"><span>${esc(t('destBins'))}</span><div class="row">${(w.binIds || []).map(b => `<span class="chip">${esc(b)} <button class="btn ghost small" data-wabinrm="${esc(b)}" aria-label="x">✕</button></span>`).join(' ') || '—'}</div>
         <select id="wabinAdd"><option value="">${esc(t('addBin'))}</option>${PU.productBinIds().filter(x => (w.binIds || []).indexOf(x) < 0).map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select></div>
+      <p class="sub">${esc(t('waFubaNote'))}</p>
+      <div class="grid2">
+        <label class="fld">${esc(t('product'))}<select id="waProd"><option value="">—</option>${comboOpts((w.productId || '') + '|' + (w.fubaType || ''), null, p => /^fuba/.test(p.id))}</select></label></div>
+      <p class="sub">${esc(t('waMzNote'))}</p>
+      <div class="grid2">
+        <label class="fld">${esc(t('mq_dmBin'))}<select id="waDm"><option value="">—</option>${((S.cfgP && S.cfgP.dirtyBins) || []).map(b => `<option ${w.dmBin === b.id ? 'selected' : ''}>${esc(b.id)}</option>`).join('')}</select></label>
+        <label class="fld">${esc(t('mq_cmBin'))}<select id="waCm"><option value="">—</option>${((S.cfgP && S.cfgP.temperedBins) || []).map(b => `<option ${w.cmBin === b.id ? 'selected' : ''}>${esc(b.id)}</option>`).join('')}</select></label></div>
       <label class="fld">${esc(t('waPasteHere'))}<textarea id="waText" rows="10">${esc(w.text)}</textarea></label>
       <button class="btn primary" id="waParse">${esc(t('waAnalyse'))}</button> <button class="btn ghost" data-nav="sample">${esc(t('cancel'))}</button></section>
       ${w.rows ? `<section class="card"><h3>${esc(t('waPreview'))}</h3>${rows.map(rowHtml).join('') || `<p class="sub">${esc(t('waNothing'))}</p>`}
@@ -768,7 +800,7 @@
             results: ev.results, decision: ev.decision, failures: ev.failures, notes: '',
             limits: JSON.parse(JSON.stringify(prod.limits)), millType: S.cfg.millType, limitsVersion: S.cfg.limitsVersion || null,
             source: 'whatsapp', sourceText: m.raw, instrument: m.equipment || null, sourceSender: m.header ? m.header.sender : null,
-            binId: bins[0], binIds: bins
+            binId: bins[0], binIds: bins, fubaType: r.fubaType || ''
           };
           const existing = openHold(w.lineId);
           const holdFn = s => existing ? [L.holdAfterSample(existing, s)] : [];   // v2.6.0: sem novas retenções
@@ -777,6 +809,15 @@
           await DB.saveSampleBundle(sample, holdFn, alertObj);
           await reloadData();
           nS++; if (alertObj) lastBad = sample;
+        } else if (r.kind === 'maizeQc') {
+          const ex = { source: 'whatsapp', sourceText: m.raw, instrument: m.equipment || null, sourceSender: m.header ? m.header.sender : null, lineId: w.lineId };
+          const wq = { title: String(w.operator).trim(), role: w0.role || null };
+          let e = [];
+          if (r.dry !== null) e = e.concat(await PU.saveMaizeQcRec('dm_cm', { dmBin: w.dmBin, cmBin: w.cmBin, moisture: r.dry }, r.t, wq, ex));
+          if (r.wet !== null) e = e.concat(await PU.saveMaizeQcRec('cm_b1', { cmBin: w.cmBin, moisture: r.wet }, r.t, wq, ex));
+          if (e.length) { toast(t('fixInvalid') + ': ' + e.map(k => t('mq_' + k)).join(', ')); break; }
+          await PU.reload();
+          nM++;
         } else if (r.kind === 'maize') {
           const j = (S.jobs || []).find(x => x.uid === r.jobUid);
           const calc = r.dry !== null && j.status === 'running' ? window.Prod.readingCalc(j, r.dry, S.cfgP) : null;
@@ -1178,7 +1219,7 @@
       <section class="card"><h3>${esc(t('backup'))}</h3>
         <button class="btn" id="exportBk">${esc(t('exportBackup'))}</button>
         <label class="btn ghost">${esc(t('importBackup'))}<input type="file" id="importBk" accept="application/json" hidden></label></section>
-      <section class="card"><p class="sub">${esc(t('about', { v: L.VERSION }))}</p></section>`;
+      <section class="card"><p class="sub">v${esc(L.VERSION)}</p></section>`;   // Zhax 22-12-2026: só o número da versão
   }
   function viewLimits() {
     const pid = S.limitsProduct || products()[0].id;
@@ -1342,12 +1383,12 @@
   document.addEventListener('change', async e => {
     const el = e.target;
     if (PU.onChange(el)) return;
+    if (['waProd', 'waDm', 'waCm'].indexOf(el.id) >= 0) { const w = waState(); if (el.id === 'waProd') { const c = splitCombo(el.value); w.productId = c.productId; w.fubaType = c.colour; } else w[{ waDm: 'dmBin', waCm: 'cmBin' }[el.id]] = el.value; if (w.rows) waAnalyse(); render(); return; }
     if (el.id === 'waLine' || el.id === 'waDay') { const w = waState(); if (el.id === 'waLine') w.lineId = el.value; else if (el.value) w.day = el.value; if (w.rows) waAnalyse(); render(); return; }
-    if (el.id === 'f_fcol') { S.form.fubaType = el.value; return; }
     if (el.id === 'wabinAdd') { const w = waState(); if (el.value && w.binIds.indexOf(el.value) < 0) w.binIds.push(el.value); render(); return; }
     if (el.id === 'f_binadd') { if (el.value && S.form.binIds.indexOf(el.value) < 0) S.form.binIds.push(el.value); render(); return; }
     if (el.id === 'f_line') { S.form.lineId = el.value; const st = lineRun(el.value); if (st.productId) S.form.productId = st.productId; render(); return; }
-    if (el.id === 'f_prod') { S.form.productId = el.value; render(); return; }
+    if (el.id === 'f_prod') { const c = splitCombo(el.value); if (c.productId) S.form.productId = c.productId; S.form.fubaType = c.colour; render(); return; }
     if (el.id === 'recDay') { S.recDay = el.value; render(); return; }
     if (el.id === 'recLine') { S.recLine = el.value; render(); return; }
     if (el.id === 'repDay') { S.repDay = el.value; render(); return; }
@@ -1365,8 +1406,9 @@
   // Sem PIN de Administrador (telemóveis já em uso) fica como antes, para ninguém ficar bloqueado; definir o do Administrador
   // pela primeira vez pede o PIN do Chief Miller (como mudar um PIN já definido).
   function pinSection() {
+    if (S.rolePins.admin && !S.pinAdmin && sessSettings() && S.session.role === 'admin') S.pinAdmin = true;   // 22-12-2026: sessão do Administrador
     const adm = !!(S.rolePins.admin && S.pinAdmin);
-    if (S.rolePins.admin && !S.pinAdmin) return `<section class="card"><h3>🔒 ${esc(t('pinsTitle'))}</h3><p class="sub">${esc(t('pinAdminOnly'))}</p>
+    if (S.rolePins.admin && !S.pinAdmin) return `<section class="card"><h3>🔒 ${esc(t('pinsTitle'))}</h3>
         ${pinFld('pinAdminOpen', t('pinAdmin'))}<button class="btn primary" id="pinAdminOpenBtn">${esc(t('setOpen'))}</button></section>`;
     return `<section class="card"><h3>${esc(t('pinsTitle'))}</h3>
         <p class="sub">${esc(adm ? t('pinAdminNote') : t('pinsNote'))}</p>${S.rolePins.admin ? '' : `<p class="sub"><b>${esc(t('pinAdminFirst'))}</b></p>`}
@@ -1436,7 +1478,7 @@
 
   // ---------- arranque ----------
   async function start() {
-    PU = window.ProdUI({ S, t, esc, DB, L, render, toast, checkPin: checkIn('prod'), pinMsg, who: whoIn('prod'), pinFld, fmtDT, fmtTime, fmtNum, localInput, products, product, prodName,
+    PU = window.ProdUI({ S, t, esc, DB, L, render, toast, checkPin: checkIn('prod'), pinMsg, who: whoIn('prod'), pinFld, fmtDT, fmtTime, fmtNum, localInput, products, product, prodName, prodCombo, comboOpts, splitCombo,
       lineName, lineStatus, anyLabel, decLabel, decCls, waLink, plan: () => S.plan });
     // Manutenção: registos na loja 'maint'; passagens de rolos = dados mestre js/roll-passages.js (tabelas de estriagem C e D)
     const crewOf = (day, period) => L.crewOfTime(L.prodDayRange(day)[0] + (period === 'N' ? 12 : 0) * 3600000 + 60000);
@@ -1453,7 +1495,7 @@
     FU = window.FsscUI({ lang: () => S.lang, esc, toast, render, area: 'mill', training: true,
       load: () => DB.all('fssc'), add: rec => { const f = shiftFieldsFor(Date.now()); return DB.add('fssc', Object.assign({ uid: mUid(), deviceId: S.deviceId || null, prodDay: f.prodDay, period: f.period, shift: f.prodDay + '/' + f.period, crew: f.crew }, rec)); },   // Zhax 18-12-2026: registo FSSC fica no turno aberto
       operator: () => S.operator, pin: pin => checkPin(pin, null, 'fssc').then(r => ({ ok: !!r.ok, msg: r.ok ? '' : pinMsg(r) })),
-      complaints: true, products: () => [].concat(...products().map(p => ['Branco', 'Amarelo'].map(c => prodName(p.id) + ' · ' + t('ty_' + c)))), who: whoIn('fssc'), roleTitles: () => PIN_ROLES.map(roleTitle) });
+      complaints: true, products: () => [].concat(...products().map(p => PCOLS.map(c => prodCombo(p.id, c)))) /* 22-12-2026: «Fuba Amarela 2» */, who: whoIn('fssc'), roleTitles: () => PIN_ROLES.map(roleTitle) });
     // Zhax 14-12-2026: o que se escreve fica até «Cancelar» ou gravar com sucesso (js/drafts.js)
     if (window.Drafts) { window.Drafts.init({ roots: ['#main'], view: () => S.view, render, cancelText: () => t('cancel'), skip: RO_ALLOW });
       DB.onWrite(stores => { if ([].concat(stores).some(x => x !== 'config')) window.Drafts.written(); }); }

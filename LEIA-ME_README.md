@@ -1,4 +1,7 @@
-# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.36.0
+# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.37.0
+
+> **v2.37.0 (22-12-2026):** reclamações com vários motivos; Definições abrem sem PIN com a sessão de Início activa (função com direito); limpeza inicia/pára sem login de turno nem ordem; WhatsApp: cor e grau da fuba (da mensagem, ex. «Fuba Amarela 1», ou escolhidos), humidade do milho sem ordem grava-se como amostra de grão; colar do WhatsApp nas amostras de grão; rodapé só com o número da versão; Produtos: produto e cor numa só lista (ex.: «Fuba Amarela 2»).
+> *EN:* complaints take several reasons; Settings open without a PIN during an active Home session (allowed role); cleaning starts/stops with no shift login or job; WhatsApp: fuba colour and grade (from the message, e.g. “Fuba Amarela 1”, or picked), maize moisture with no job saved as a grain sample; WhatsApp paste in grain samples; footer shows only the version number; Products: one list with product and colour together (e.g. “Fuba Amarela 2”).
 
 > **v2.36.0 — Definições só para o Administrador (até haver PIN de Administrador, abrem com PIN de topo). Reclamações: botão «Corrigir» (só Chief Miller, Head Miller, Production Manager ou Administrador, com motivo; fica o histórico) e «Importar formulário (Excel)» do RO.SGQI.045.01. Consumíveis → Encomendas: «Importar ordem de compra (PDF)» — cada artigo passa a encomenda depois de conferir (o stock não muda). Botão «Actualizar» no topo: envia os registos, traz plano, horas dos rolos e silos da Dropbox e carrega a versão nova.**
 >
