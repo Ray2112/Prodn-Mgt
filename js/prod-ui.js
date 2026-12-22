@@ -2001,8 +2001,7 @@ window.ProdUI = function (C) {
               <label class="fld req">${esc(t('outDest'))}<select id="ba_dest">${P.OUT_DESTS.map(d => `<option value="${d}">${esc(t('dest_' + d))}</option>`).join('')}</select></label></div>
               <label class="fld">${esc(t('notes'))}<input id="ba_note"></label>` : ''}
             ${mine === 'qty' ? `<label class="fld req">${esc(t('binQtyKg'))}<input inputmode="decimal" id="ba_qkg"></label>` : ''}
-            ${mine === 'set' || (mine === 'qty' && !st.productId) ? `<label class="fld ${mine === 'set' ? 'req' : ''}">${esc(t('product'))}<select id="ba_prod"><option value="">—</option>${C.products().map(p => `<option value="${esc(p.id)}">${esc(C.prodName(p.id))}</option>`).join('')}</select></label>
-              ${mine === 'set' ? `<label class="fld">${esc(t('colour'))}<select id="ba_col"><option value="">—</option>${PTYPES.map(c => `<option value="${c}">${esc(typeName(c))}</option>`).join('')}</select></label>` : ''}` : ''}
+            ${mine === 'set' || (mine === 'qty' && !st.productId) ? `<label class="fld ${mine === 'set' ? 'req' : ''}">${esc(t('product'))}<select id="ba_prod"><option value="">—</option>${comboOpts('')}</select></label>` : ''}
             ${mine === 'empty' ? `<p class="sub">${esc(t('emptyBinNote'))}</p>` : ''}${C.pinFld('ba_pin')}
             <button class="btn primary small" data-pact="${mine === 'set' ? 'setbin' : mine === 'out' ? 'outbin' : mine === 'qty' ? 'qtybin' : 'emptybin'}">${esc(t('save'))}</button> <button class="btn ghost small" data-pact="cancelba">${esc(t('cancel'))}</button></div>`
           : `<div class="row">${st.productId ? btn('out', '', 'binOutBtn') + btn('empty', 'ghost', 'binEmptyBtn') : ''}${btn('set', 'ghost', 'binSetBtn')}${btn('qty', '', 'binQtyBtn')}</div>`}</div>`;
@@ -2023,15 +2022,22 @@ window.ProdUI = function (C) {
     return `<section class="card"><h3>${esc(t('ptab_bins'))}</h3><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('product'))}</th><th>${esc(t('quantityKg'))}</th><th>${esc(t('dateFilled'))}</th><th>${esc(t('holdCol'))}</th></tr>
       ${rows.map(r => { const x = f ? (f[r.id] || {}) : null;
         return `<tr><td><b>${esc(r.id)}</b></td>
-          <td>${x ? `${r.productId ? esc(C.prodName(r.productId)) : `<select data-pq="${esc(r.id)}|productId"><option value="">${esc(t('product'))}</option>${C.products().map(pp => `<option value="${esc(pp.id)}" ${x.productId === pp.id ? 'selected' : ''}>${esc(C.prodName(pp.id))}</option>`).join('')}</select>`}
-            <select data-pq="${esc(r.id)}|colour" aria-label="${esc(t('colour'))}">${opt(PTYPES, x.colour !== undefined ? x.colour : r.colour, typeName)}</select>` : esc(prodLabel(r))}</td>
+          <td>${x ? `<select data-pq="${esc(r.id)}|combo" aria-label="${esc(t('product'))}"><option value="">${esc(t('product'))}</option>${comboOpts(x.combo !== undefined ? x.combo : r.productId && r.colour ? r.productId + '|' + r.colour : '', r.productId)}</select>` : esc(prodLabel(r))}</td>
           <td>${x ? `<input inputmode="decimal" data-pq="${esc(r.id)}|kg" value="${esc(x.kg || '')}" style="max-width:100px">` : isNum(r.kg) ? fmtKg(r.kg) : '—'}</td>
           <td>${r.filled ? esc(C.fmtDT(r.filled).slice(0, 10)) : '—'}</td><td>${r.hold ? `<span class="chip d-reject">${esc(t('onHold'))}</span>` : '—'}</td></tr>`; }).join('')}</table></div>
       ${f ? `${C.pinFld('pq_pin')}<button class="btn primary big" data-pact="pqsave">${esc(t('save'))}</button><button class="btn ghost" data-pact="pqcancel">${esc(t('cancel'))}</button>`
         : `<button class="btn primary" data-pact="pqnew">${esc(t('pqNew'))}</button>`}
       <h4>${esc(t('prodTotals'))}</h4>${prodColourTotals(rows)}</section>`;
   }
-  const prodLabel = r => r.productId ? C.prodName(r.productId) + (r.colour ? ' · ' + typeName(r.colour) : '') : '—';
+  // Zhax 22-12-2026: produto e cor num só nome, como na folha de produção: «Fuba Amarela 2», «Fuba Branca 1» (outros: «Nome · cor»)
+  const FUBA_COL = { Amarelo: 'Amarela', Branco: 'Branca' };
+  const comboName = (pid, col) => { const n = C.prodName(pid);
+    return !col ? n : /\bFuba\b/.test(n) && FUBA_COL[col] ? n.replace(/\bFuba\b/, 'Fuba ' + FUBA_COL[col]) : n + ' · ' + typeName(col); };
+  const prodLabel = r => r.productId ? comboName(r.productId, r.colour) : '—';
+  // uma lista: cada produto em cada cor (valor «produto|cor»); só do produto da bin quando ela já o tem
+  const comboOpts = (sel, onlyPid) => C.products().filter(p => !onlyPid || p.id === onlyPid).map(p => PTYPES.map(c => { const v = p.id + '|' + c;
+    return `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(comboName(p.id, c))}</option>`; }).join('')).join('');
+  const splitCombo = v => { const i = String(v || '').lastIndexOf('|'); return i < 0 ? { productId: v || '', colour: '' } : { productId: v.slice(0, i), colour: v.slice(i + 1) }; };
   function prodColourTotals(rows) {
     const T = {}; rows.forEach(r => { if (!isNum(r.kg) || !r.productId) return; const k = prodLabel(r); T[k] = (T[k] || 0) + r.kg; });
     const ks = Object.keys(T).sort();
@@ -2042,8 +2048,9 @@ window.ProdUI = function (C) {
     const f = S.pqForm, w = await whoP('pq_pin'); if (!w) return;
     const levels = {};
     S.cfgP.bins.forEach(b => { const x = f[b.id] || {}; if (String(x.kg || '').trim() !== '') { const r = productRow(b);
-      const pid = r.productId || x.productId || '', g = /([12])$/.exec(pid);
-      levels[b.id] = { kg: x.kg, productId: pid, colour: x.colour !== undefined ? x.colour : r.colour, grade: g ? g[1] : r.grade }; } });   // grau = o do produto
+      const cb = x.combo !== undefined ? splitCombo(x.combo) : { productId: '', colour: r.colour };
+      const pid = r.productId || cb.productId || '', g = /([12])$/.exec(pid);
+      levels[b.id] = { kg: x.kg, productId: pid, colour: cb.colour || r.colour || '', grade: g ? g[1] : r.grade }; } });   // grau = o do produto
     if (!Object.keys(levels).length) return C.toast(t('pqNone'));
     S.pqForm = null;
     return stockSave({ levels, by: w.title, scope: 'products' });
@@ -2093,7 +2100,7 @@ window.ProdUI = function (C) {
     const kg = (($('#ba_qkg') || {}).value || '').trim();
     if (!kg) return C.toast(t('binQtyKg'));
     const w = await whoP('ba_pin'); if (!w) return;
-    return stockSave({ levels: { [a.id]: { kg, productId: st.productId || (($('#ba_prod') || {}).value) || '' } }, by: w.title, scope: 'bin' });
+    return stockSave({ levels: { [a.id]: { kg, productId: st.productId || splitCombo(($('#ba_prod') || {}).value).productId || '' } }, by: w.title, scope: 'bin' });
   }
   async function stockSave(fo) {
     const f = fo || S.stockForm;
@@ -2134,11 +2141,11 @@ window.ProdUI = function (C) {
     }
     let productId = null;
     if (mode === 'set') {
-      productId = $('#ba_prod').value;
+      productId = splitCombo($('#ba_prod').value).productId;
       if (!productId) return C.toast(t('selectProductFirst'));
     }
     const tms = now();
-    const colour = mode === 'set' ? (($('#ba_col') || {}).value || '') : '';   // Zhax 14-12-2026: produto com cor
+    const colour = mode === 'set' ? splitCombo($('#ba_prod').value).colour : '';   // Zhax 14-12-2026: produto com cor (22-12: uma só lista)
     try { await DB.add('binEvents', Object.assign(base(tms), { binId: id, type: mode === 'set' ? 'SET' : 'EMPTY', productId, colour, t: tms, seq: 0, by, previous: st.productId })); }
     catch (e) { return C.toast(t('saveFailed')); }
     S.binAct = null; await reload(); C.toast(t('saved')); keepScroll();
