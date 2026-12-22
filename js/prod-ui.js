@@ -935,7 +935,7 @@ window.ProdUI = function (C) {
         <p class="sub">${esc(t('rcCleanNote', { a: R.prev, b: R.day }))}</p>
         <h4>${esc(t('mz_dm'))}</h4><div class="tablewrap"><table class="tbl">
           <tr><td>${esc(t('rcYesterday'))}</td><td>${kgT(R.dm.yesterday && R.dm.yesterday.kg)}</td></tr>
-          <tr><td>${esc(t('rcReceived'))} <small>(${esc(t('rcFromGm'))})</small></td><td>+ ${kgT(R.dm.received)}</td></tr>
+          <tr><td>${esc(t('rcReceived'))}</td><td>+ ${kgT(R.dm.received)}</td></tr>
           <tr><td>${esc(t('rcToday'))}</td><td>− ${kgT(R.dm.today && R.dm.today.kg)}</td></tr>
           <tr><td><b>${esc(t('rcCleaned'))}</b></td><td><b>${kgT(R.dm.cleaned)}</b></td></tr>
           <tr><td>${esc(t('scale_clean'))} <small>(${esc(t('rcScales'))})</small></td><td>${kgT(R.dm.clean)}</td></tr>
