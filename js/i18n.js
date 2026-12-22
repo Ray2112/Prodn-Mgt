@@ -6,7 +6,7 @@ window.I18N = {
     millType: 'Tipo de moagem', notConfigured: 'Este tipo de moagem ainda não tem produtos nem limites configurados. Seleccione Milho em Definições.', notConfiguredShort: 'não configurado',
     crew: 'Turma', shift: 'Turno', shift_D: 'Dia', shift_N: 'Noite',
     nav_home: 'Início', nav_sample: 'Controlo de Qualidade', nav_holds: 'Avisos', nav_records: 'Registos', nav_report: 'Relatórios', nav_settings: 'Definições', nav_maint: 'Manutenção', nav_fssc: 'FSSC', rollSet: 'Definições dos rolos', rollSetHelp: 'Horas de marcha ideais até à reestriagem e IDs dos rolos (Manutenção → Rolos). Alterações com PIN.',
-    prod_super: 'Super Fuba', prod_fuba1: 'Fuba 1', prod_fuba2: 'Fuba 2', prod_integral: 'Integral', prod_animal: 'Ração Animal',
+    prod_super: 'Super fuba', prod_fuba1: 'Fuba 1', prod_fuba2: 'Fuba 2', prod_integral: 'Integral', prod_animal: 'Ração Animal',
     prod_brew_grits: 'Grits Cervejeira', prod_snack_grits: 'Grits Snack', prod_maize_rice: 'Arroz de Milho',
     p_moisture: 'Humidade', p_fat: 'Gordura', p_fibre: 'Fibra', p_granA: 'Granulometria (crivo grosso)', p_granB: 'Granulometria (crivo fino)',
     p_gran: '% passa crivo {mm} mm', p_protein: 'Proteína', p_ash: 'Cinzas', p_starch: 'Amido', p_whiteness: 'Índice de brancura', p_specks: 'Pintas (specks)',
