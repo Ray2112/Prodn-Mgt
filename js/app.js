@@ -33,6 +33,14 @@
   const product = id => L.findProduct(S.cfg, id);
   const lineName = id => { const l = S.cfg.lines.find(x => x.id === id); return l ? l.name : id; };
   const prodName = id => t('prod_' + id);
+  // Zhax 22-12-2026: um só nome de produto com a cor em todas as listas e relatórios: «Fuba Amarela 2», «Super Fuba Branca»;
+  // os outros produtos «Nome · cor». Lista = cada produto em cada cor (valor «produto|cor»).
+  const PCOLS = ['Branco', 'Amarelo'], FUBA_COL = { Amarelo: 'Amarela', Branco: 'Branca' };
+  const prodCombo = (pid, col) => { const n = prodName(pid);
+    return !col ? n : /\bFuba\b/.test(n) && FUBA_COL[col] ? n.replace(/\bFuba\b/, 'Fuba ' + FUBA_COL[col]) : n + ' · ' + t('ty_' + col); };
+  const comboOpts = (sel, onlyPid, filter) => products().filter(p => (!onlyPid || p.id === onlyPid) && (!filter || filter(p))).map(p => PCOLS.map(c => { const v = p.id + '|' + c;
+    return `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(prodCombo(p.id, c))}</option>`; }).join('')).join('');
+  const splitCombo = v => { const i = String(v || '').lastIndexOf('|'); return i < 0 ? { productId: v || '', colour: '' } : { productId: v.slice(0, i), colour: v.slice(i + 1) }; };
   const PHYS_SET = { odour: 1, colour: 1 };
   function anyLabel(p, prod) { return PHYS_SET[p] ? t('ph_' + p) : paramLabel(p, prod); }
   function paramLabel(p, prod) {
@@ -566,19 +574,19 @@
     const day = shiftFieldsFor(Date.now()).prodDay;
     const sup = new Set(S.samples.filter(x => x.correctsId).map(x => x.correctsId));
     const list = S.samples.filter(x => L.recDay(x) === day && !sup.has(x.id)).sort((x, y) => x.t - y.t);
-    const byP = {}; list.forEach(x => { (byP[x.productId] = byP[x.productId] || []).push(x); });
+    const byP = {}; list.forEach(x => { const k = x.productId + '|' + (x.fubaType || ''); (byP[k] = byP[k] || []).push(x); });   // 22-12-2026: por produto e cor
     const ids = Object.keys(byP);
     if (!ids.length) return `<section class="card"><h3>${esc(t('hourlyTitle'))}</h3><p class="sub">${esc(t('noRecords'))}</p></section>`;
-    return `<section class="card"><h3>${esc(t('hourlyTitle'))}</h3>${ids.map(pid => {
-      const prod = product(pid), rows = byP[pid];
+    return `<section class="card"><h3>${esc(t('hourlyTitle'))}</h3>${ids.map(key => {
+      const cb = splitCombo(key), pid = cb.productId, prod = product(pid), rows = byP[key];
       const ps = L.PARAMS.filter(p => rows.some(r => r.values && isNum(r.values[p])));
       const hasCol = rows.some(r => r.physical && isNum(r.physical.colour));
       const avg = p => { const v = rows.map(r => r.values && r.values[p]).filter(isNum); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
       const cAvg = (() => { const v = rows.map(r => r.physical && r.physical.colour).filter(isNum); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; })();
       const f2 = v => v === null ? '—' : fmtNum(Math.round(v * 100) / 100);
-      return `<h4>${esc(prodName(pid))}</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('time'))}</th><th>${esc(t('bin'))}</th><th>${esc(t('fubaType'))}</th>${ps.map(p => `<th>${esc(paramLabel(p, prod))}</th>`).join('')}${hasCol ? `<th>${esc(t('ph_colour'))}</th>` : ''}<th></th></tr>
-        ${rows.map(r => `<tr><td>${esc(fmtTime(r.t))}</td><td>${esc(sampleBins(r).join(', ') || '—')}</td><td>${esc(r.fubaType ? t('ty_' + r.fubaType) : '—')}</td>${ps.map(p => `<td class="${r.results && r.results[p] ? decCls(r.results[p].decision) : ''}">${r.values && isNum(r.values[p]) ? esc(fmtNum(r.values[p])) : '—'}</td>`).join('')}${hasCol ? `<td>${r.physical && isNum(r.physical.colour) ? r.physical.colour : '—'}</td>` : ''}<td><span class="chip ${decCls(r.decision)}">${esc(decLabel(r.decision))}</span></td></tr>`).join('')}
-        <tr><td colspan="3"><b>${esc(t('cumAvg'))} (${rows.length})</b></td>${ps.map(p => `<td><b>${esc(f2(avg(p)))}</b></td>`).join('')}${hasCol ? `<td><b>${esc(f2(cAvg))}</b></td>` : ''}<td></td></tr></table></div>`; }).join('')}</section>`;
+      return `<h4>${esc(prodCombo(pid, cb.colour))}</h4><div class="tablewrap"><table class="tbl"><tr><th>${esc(t('time'))}</th><th>${esc(t('bin'))}</th>${ps.map(p => `<th>${esc(paramLabel(p, prod))}</th>`).join('')}${hasCol ? `<th>${esc(t('ph_colour'))}</th>` : ''}<th></th></tr>
+        ${rows.map(r => `<tr><td>${esc(fmtTime(r.t))}</td><td>${esc(sampleBins(r).join(', ') || '—')}</td>${ps.map(p => `<td class="${r.results && r.results[p] ? decCls(r.results[p].decision) : ''}">${r.values && isNum(r.values[p]) ? esc(fmtNum(r.values[p])) : '—'}</td>`).join('')}${hasCol ? `<td>${r.physical && isNum(r.physical.colour) ? r.physical.colour : '—'}</td>` : ''}<td><span class="chip ${decCls(r.decision)}">${esc(decLabel(r.decision))}</span></td></tr>`).join('')}
+        <tr><td colspan="2"><b>${esc(t('cumAvg'))} (${rows.length})</b></td>${ps.map(p => `<td><b>${esc(f2(avg(p)))}</b></td>`).join('')}${hasCol ? `<td><b>${esc(f2(cAvg))}</b></td>` : ''}<td></td></tr></table></div>`; }).join('')}</section>`;
   }
   function viewSample() { return PU.holdsCard() + viewSample0() + hourlyTable() + PU.maizeQcCard() + daySamples(); }   // v2.23.0
   function viewSample0() {
@@ -597,9 +605,8 @@
       ${f.correctsId ? `<label class="fld req">${esc(t('correctionReason'))}<input id="f_reason" value="${esc(f.reason)}"></label>` : ''}
       <div class="grid2">
         <label class="fld">${esc(t('line'))}<select id="f_line" ${f.correctsId ? 'disabled' : ''}>${S.cfg.lines.map(l => `<option value="${esc(l.id)}" ${l.id === f.lineId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
-        <label class="fld">${esc(t('product'))}<select id="f_prod" ${f.correctsId ? 'disabled' : ''}>${products().map(p => `<option value="${esc(p.id)}" ${p.id === f.productId ? 'selected' : ''}>${esc(prodName(p.id))}</option>`).join('')}</select></label>
+        <label class="fld req">${esc(t('product'))}<select id="f_prod"><option value="">—</option>${comboOpts(f.productId + '|' + (f.fubaType || ''), f.correctsId ? f.productId : null)}</select></label>
         <label class="fld">${esc(t('sampleTime'))}<input type="datetime-local" id="f_time" value="${esc(f.time)}"></label>
-        <label class="fld req">${esc(t('fubaType'))}<select id="f_fcol"><option value="">—</option>${['Branco', 'Amarelo'].map(x => `<option value="${x}" ${f.fubaType === x ? 'selected' : ''}>${esc(t('ty_' + x))}</option>`).join('')}</select></label>
         <div class="fld req"><span>${esc(t('destBins'))}</span><div class="row">${(f.binIds || []).map(b => `<span class="chip">${esc(b)} <button class="btn ghost small" data-fbinrm="${esc(b)}" aria-label="x">✕</button></span>`).join(' ') || '—'}</div>
           <select id="f_binadd"><option value="">${esc(t('addBin'))}</option>${PU.productBinIds().filter(x => (f.binIds || []).indexOf(x) < 0).map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select></div>
         ${pinFld('f_pin')}
@@ -749,7 +756,7 @@
       if (r.kind === 'maizeQc') return `<div class="rowitem"><b>${when}</b> · ${esc(t('waMaizeQc'))}: ${r.dry !== null ? esc(t('mqs_dm_cm')) + ' ' + esc(fmtNum(r.dry)) + ' %' : ''}${r.dry !== null && r.wet !== null ? ' · ' : ''}${r.wet !== null ? esc(t('mqs_cm_b1')) + ' ' + esc(fmtNum(r.wet)) + ' %' : ''} ${status}</div>`;
       if (r.kind === 'maize') return `<div class="rowitem"><b>${when}</b> · ${esc(t('waMaize'))}: ${esc(t('waDry'))} ${r.dry !== null ? esc(fmtNum(r.dry)) + ' %' : '—'} · ${esc(t('waWet'))} ${r.wet !== null ? esc(fmtNum(r.wet)) + ' %' : '—'} ${status}</div>`;
       const vals = r.ev ? Object.keys(r.ev.values).map(p => `${esc(paramLabel(p, product(r.productId)))} ${esc(fmtNum(r.ev.values[p]))}${r.ev.results[p] ? ` <span class="chip ${decCls(r.ev.results[p].decision)}">${esc(decLabel(r.ev.results[p].decision))}</span>` : ''}`).join(' · ') : '';
-      return `<div class="rowitem"><div class="row between"><span><b>${when}</b> · ${esc(r.productId ? prodName(r.productId) : t('waFubaNoGrade'))}${r.fubaType ? ' · ' + esc(t('ty_' + r.fubaType)) : ''}${r.ev ? ` · <span class="chip ${decCls(r.ev.decision)}">${esc(decLabel(r.ev.decision))}</span>` : ''}</span>${status}</div><small>${vals}</small></div>`;
+      return `<div class="rowitem"><div class="row between"><span><b>${when}</b> · ${esc(r.productId ? prodCombo(r.productId, r.fubaType) : t('waFubaNoGrade') + (r.fubaType ? ' · ' + t('ty_' + r.fubaType) : ''))}${r.ev ? ` · <span class="chip ${decCls(r.ev.decision)}">${esc(decLabel(r.ev.decision))}</span>` : ''}</span>${status}</div><small>${vals}</small></div>`;
     };
     return `<section class="card"><h2>${esc(t('waTitle'))}</h2>
       <div class="grid2">
@@ -760,8 +767,7 @@
         <select id="wabinAdd"><option value="">${esc(t('addBin'))}</option>${PU.productBinIds().filter(x => (w.binIds || []).indexOf(x) < 0).map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select></div>
       <p class="sub">${esc(t('waFubaNote'))}</p>
       <div class="grid2">
-        <label class="fld">${esc(t('fubaType'))}<select id="waFcol"><option value="">—</option>${['Branco', 'Amarelo'].map(x => `<option value="${x}" ${w.fubaType === x ? 'selected' : ''}>${esc(t('ty_' + x))}</option>`).join('')}</select></label>
-        <label class="fld">${esc(t('waGrade'))}<select id="waProd"><option value="">—</option>${products().filter(p => /^fuba/.test(p.id)).map(p => `<option value="${esc(p.id)}" ${w.productId === p.id ? 'selected' : ''}>${esc(prodName(p.id))}</option>`).join('')}</select></label></div>
+        <label class="fld">${esc(t('product'))}<select id="waProd"><option value="">—</option>${comboOpts((w.productId || '') + '|' + (w.fubaType || ''), null, p => /^fuba/.test(p.id))}</select></label></div>
       <p class="sub">${esc(t('waMzNote'))}</p>
       <div class="grid2">
         <label class="fld">${esc(t('mq_dmBin'))}<select id="waDm"><option value="">—</option>${((S.cfgP && S.cfgP.dirtyBins) || []).map(b => `<option ${w.dmBin === b.id ? 'selected' : ''}>${esc(b.id)}</option>`).join('')}</select></label>
@@ -1373,13 +1379,12 @@
   document.addEventListener('change', async e => {
     const el = e.target;
     if (PU.onChange(el)) return;
-    if (['waFcol', 'waProd', 'waDm', 'waCm'].indexOf(el.id) >= 0) { const w = waState(); w[{ waFcol: 'fubaType', waProd: 'productId', waDm: 'dmBin', waCm: 'cmBin' }[el.id]] = el.value; if (w.rows) waAnalyse(); render(); return; }
+    if (['waProd', 'waDm', 'waCm'].indexOf(el.id) >= 0) { const w = waState(); if (el.id === 'waProd') { const c = splitCombo(el.value); w.productId = c.productId; w.fubaType = c.colour; } else w[{ waDm: 'dmBin', waCm: 'cmBin' }[el.id]] = el.value; if (w.rows) waAnalyse(); render(); return; }
     if (el.id === 'waLine' || el.id === 'waDay') { const w = waState(); if (el.id === 'waLine') w.lineId = el.value; else if (el.value) w.day = el.value; if (w.rows) waAnalyse(); render(); return; }
-    if (el.id === 'f_fcol') { S.form.fubaType = el.value; return; }
     if (el.id === 'wabinAdd') { const w = waState(); if (el.value && w.binIds.indexOf(el.value) < 0) w.binIds.push(el.value); render(); return; }
     if (el.id === 'f_binadd') { if (el.value && S.form.binIds.indexOf(el.value) < 0) S.form.binIds.push(el.value); render(); return; }
     if (el.id === 'f_line') { S.form.lineId = el.value; const st = lineRun(el.value); if (st.productId) S.form.productId = st.productId; render(); return; }
-    if (el.id === 'f_prod') { S.form.productId = el.value; render(); return; }
+    if (el.id === 'f_prod') { const c = splitCombo(el.value); if (c.productId) S.form.productId = c.productId; S.form.fubaType = c.colour; render(); return; }
     if (el.id === 'recDay') { S.recDay = el.value; render(); return; }
     if (el.id === 'recLine') { S.recLine = el.value; render(); return; }
     if (el.id === 'repDay') { S.repDay = el.value; render(); return; }
@@ -1469,7 +1474,7 @@
 
   // ---------- arranque ----------
   async function start() {
-    PU = window.ProdUI({ S, t, esc, DB, L, render, toast, checkPin: checkIn('prod'), pinMsg, who: whoIn('prod'), pinFld, fmtDT, fmtTime, fmtNum, localInput, products, product, prodName,
+    PU = window.ProdUI({ S, t, esc, DB, L, render, toast, checkPin: checkIn('prod'), pinMsg, who: whoIn('prod'), pinFld, fmtDT, fmtTime, fmtNum, localInput, products, product, prodName, prodCombo, comboOpts, splitCombo,
       lineName, lineStatus, anyLabel, decLabel, decCls, waLink, plan: () => S.plan });
     // Manutenção: registos na loja 'maint'; passagens de rolos = dados mestre js/roll-passages.js (tabelas de estriagem C e D)
     const crewOf = (day, period) => L.crewOfTime(L.prodDayRange(day)[0] + (period === 'N' ? 12 : 0) * 3600000 + 60000);
@@ -1486,7 +1491,7 @@
     FU = window.FsscUI({ lang: () => S.lang, esc, toast, render, area: 'mill', training: true,
       load: () => DB.all('fssc'), add: rec => { const f = shiftFieldsFor(Date.now()); return DB.add('fssc', Object.assign({ uid: mUid(), deviceId: S.deviceId || null, prodDay: f.prodDay, period: f.period, shift: f.prodDay + '/' + f.period, crew: f.crew }, rec)); },   // Zhax 18-12-2026: registo FSSC fica no turno aberto
       operator: () => S.operator, pin: pin => checkPin(pin, null, 'fssc').then(r => ({ ok: !!r.ok, msg: r.ok ? '' : pinMsg(r) })),
-      complaints: true, products: () => [].concat(...products().map(p => ['Branco', 'Amarelo'].map(c => prodName(p.id) + ' · ' + t('ty_' + c)))), who: whoIn('fssc'), roleTitles: () => PIN_ROLES.map(roleTitle) });
+      complaints: true, products: () => [].concat(...products().map(p => PCOLS.map(c => prodCombo(p.id, c)))) /* 22-12-2026: «Fuba Amarela 2» */, who: whoIn('fssc'), roleTitles: () => PIN_ROLES.map(roleTitle) });
     // Zhax 14-12-2026: o que se escreve fica até «Cancelar» ou gravar com sucesso (js/drafts.js)
     if (window.Drafts) { window.Drafts.init({ roots: ['#main'], view: () => S.view, render, cancelText: () => t('cancel'), skip: RO_ALLOW });
       DB.onWrite(stores => { if ([].concat(stores).some(x => x !== 'config')) window.Drafts.written(); }); }

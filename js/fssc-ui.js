@@ -308,7 +308,7 @@ window.FsscUI = function (C) {
   function vComplaints() {
     const L = F.complaints(st.entries, today()), f = st.form;
     const lots = Array.from(new Set((C.lots ? C.lots() : []).concat(L.map(x => x.complaint.lot)).filter(Boolean))).sort();
-    const prods = Array.from(new Set((C.products ? C.products() : []).concat(L.map(x => x.complaint.product).filter(x => / · /.test(x))).filter(Boolean)));   // v2.35.0: só nomes com cor
+    const prods = Array.from(new Set((C.products ? C.products() : []).filter(Boolean)));   // 22-12-2026: só a lista única (ex.: «Fuba Amarela 2»)
     const nf_ = f && f.kind === 'complaint' ? f : null;
     const form = nf_ ? `<div class="fs-box"><div class="grid2">${fld(t('received'), inp('received', nf_.received, 'type="date"'), 1)}${C.customers ? fld(t('custType'), `<select data-ff="custSel"><option value="">—</option>${C.customers.map(x => opt(x.id, nf_.custSel, x.label)).join('')}${opt('EXT', nf_.custSel, t('extOpt'))}</select>`, 1) : fld(t('customer'), inp('customer', nf_.customer), 1)}
         ${C.customers && nf_.custSel === 'EXT' ? fld(t('extName'), inp('customer', nf_.customer), 1) : ''}
