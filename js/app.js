@@ -35,9 +35,13 @@
   const prodName = id => t('prod_' + id);
   // Zhax 22-12-2026: um só nome de produto com a cor em todas as listas e relatórios: «Fuba Amarela 2», «Super Fuba Branca»;
   // os outros produtos «Nome · cor». Lista = cada produto em cada cor (valor «produto|cor»).
-  const PCOLS = ['Branco', 'Amarelo'], FUBA_COL = { Amarelo: 'Amarela', Branco: 'Branca' };
-  const prodCombo = (pid, col) => { const n = prodName(pid);
-    return !col ? n : /\bFuba\b/.test(n) && FUBA_COL[col] ? n.replace(/\bFuba\b/, 'Fuba ' + FUBA_COL[col]) : n + ' · ' + t('ty_' + col); };
+  const PCOLS = ['Amarelo', 'Branco'], FUBA_COL = { Amarelo: 'Amarela', Branco: 'Branca' };
+  // Zhax 22-12-2026 (15:31): todos os produtos com cor, também no OEE. Os mesmos nomes nos relatórios (fmip_consolidate PROD_PT).
+  const COL_NAMES = { super: ['Super fuba Amarela', 'Super fuba Branca'], fuba1: ['Fuba Amarela 1', 'Fuba Branca 1'], fuba2: ['Fuba Amarela 2', 'Fuba Branca 2'],
+    integral: ['Integral Amarela', 'Integral Branca'], animal: ['Ração Animal Amarela', 'Ração Animal Branca'], brew_grits: ['Grits Cervejeira Amarela', 'Grits Cervejeira Branca'],
+    snack_grits: ['Grits Snack Amarela', 'Grits Snack Branca'], maize_rice: ['Arroz de Milho Amarelo', 'Arroz de Milho Branco'] };
+  const prodCombo = (pid, col) => { const n = prodName(pid), k = col === 'Amarelo' ? 0 : col === 'Branco' ? 1 : -1;
+    return k < 0 ? n : COL_NAMES[pid] ? COL_NAMES[pid][k] : /\bFuba\b/.test(n) && FUBA_COL[col] ? n.replace(/\bFuba\b/, 'Fuba ' + FUBA_COL[col]) : n + ' · ' + t('ty_' + col); };
   const comboOpts = (sel, onlyPid, filter) => products().filter(p => (!onlyPid || p.id === onlyPid) && (!filter || filter(p))).map(p => PCOLS.map(c => { const v = p.id + '|' + c;
     return `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(prodCombo(p.id, c))}</option>`; }).join('')).join('');
   const splitCombo = v => { const i = String(v || '').lastIndexOf('|'); return i < 0 ? { productId: v || '', colour: '' } : { productId: v.slice(0, i), colour: v.slice(i + 1) }; };
