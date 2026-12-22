@@ -932,7 +932,6 @@ window.ProdUI = function (C) {
       <section class="card"><h3>${esc(t('cleaningSec'))}</h3>${cleaning || '<p class="sub">—</p>'}</section>
       <section class="card"><h3>${esc(t('gradeTotals'))}</h3><h4>${esc(t('mz_dm'))}</h4>${gradeTotals(dm)}<h4>${esc(t('mz_cm'))}</h4>${gradeTotals(cm)}</section>
       <section class="card"><h3>${esc(t('rcTitle'))}</h3><label class="fld">${esc(t('prodDay'))}<input type="date" id="mzDay" value="${esc(S.mzDay || L.prodDay(now()))}"></label>
-        <p class="sub">${esc(t('rcCleanNote', { a: R.prev, b: R.day }))}</p>
         <h4>${esc(t('mz_dm'))}</h4><div class="tablewrap"><table class="tbl">
           <tr><td>${esc(t('rcYesterday'))}</td><td>${kgT(R.dm.yesterday && R.dm.yesterday.kg)}</td></tr>
           <tr><td>${esc(t('rcReceived'))}</td><td>+ ${kgT(R.dm.received)}</td></tr>
