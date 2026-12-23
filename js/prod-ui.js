@@ -508,6 +508,10 @@ window.ProdUI = function (C) {
   }
   // Turno anterior (para as notas de passagem de turno)
   const prevShiftOf = (day, per) => per === 'N' ? { day, period: 'D' } : { day: P.dayBefore(day), period: 'N' };
+  function pointsCard(day, per) {
+    const pv = prevShiftOf(day, per), lo = shiftRec('logout', pv.day, pv.period);
+    return SC && lo ? SC.pointsCard(lo, t('shift_' + pv.period) + ' ' + pv.day) : '';
+  }
   function handoverCard(day, per) {
     const pv = prevShiftOf(day, per), lo = shiftRec('logout', pv.day, pv.period);
     if (!lo || !(lo.handover || lo.comments)) return '';
@@ -540,7 +544,7 @@ window.ProdUI = function (C) {
     const head = (op ? `<div class="banner b-reject">⚠ ${esc(t('logoutMissing', { s: t('shift_' + op.period), d: C.fmtDT(op.t).slice(0, 10), l: op.leader || '' }))}${opSel ? '' : ` <button class="btn small" data-shsel="${esc(op.prodDay)}|${esc(op.period)}">${esc(t('logoutGo'))}</button>`}</div>` : '') + head0;
     const runNow = P.runningStops(S.shiftLog, day, per);
     const runBanner = runNow.length ? `<section class="card"><h3>${esc(t('stopRunTitle'))} (${runNow.length})</h3>${runNow.map(i => `<div class="hold job"><b>${esc(i.code || '')}</b> ${esc(i.description || '')} · <small>${esc(t('stopRunning', { h: C.fmtDT(i.firstStartT || i.startT) }))}</small></div>`).join('')}<p class="sub">${esc(t('stopRunNote'))}</p></section>` : '';
-    if (!li) return head + runBanner + handoverCard(day, per) + `<section class="card"><h3>${esc(t('loginTitle'))}</h3>
+    if (!li) return head + runBanner + pointsCard(day, per) + handoverCard(day, per) + `<section class="card"><h3>${esc(t('loginTitle'))}</h3>
       ${C.pinFld('lg_pin', t('leaderPin'))}
       <div class="sub req">${esc(t('jobsToDo'))}</div>${planHtml(day)}
       <div class="grid2"><label class="fld">${esc(t('sjPick'))}<select id="lg_jobsel"><option value="">—</option>${P.SHIFT_JOBS.filter(k => k !== 'plansifter').map(k => `<option value="${k}">${esc(t('sj_' + k))}</option>`).join('')}</select></label>
@@ -550,7 +554,11 @@ window.ProdUI = function (C) {
       <h4>${esc(t('runTitle'))}</h4>${runFields('lg')}
       ${(() => { const pv = prevShiftOf(day, per), plo = shiftRec('logout', pv.day, pv.period), ok = plo && plo.scalesEnd && P.SCALES.some(k => isNum(plo.scalesEnd[k]));
         // Zhax 15-12-2026: as leituras iniciais vêm do logout do turno anterior (podem ser corrigidas antes de gravar)
-        return `<h4>${esc(t('scalesStart'))}</h4>${ok ? `<p class="sub">${esc(t('scalesFromPrev', { s: t('shift_' + pv.period), d: C.fmtDT(plo.t) }))}</p>` : ''}${scaleInputs('lgs', ok ? plo.scalesEnd : null)}`; })()}
+        // Zhax 23-12-2026: com o logout anterior, o login não pede as balanças — ficam as do logout (só se abrem para corrigir)
+        return ok ? `<h4>${esc(t('scalesStart'))}</h4><p class="sub">${esc(t('scalesFromPrev', { s: t('shift_' + pv.period), d: C.fmtDT(plo.t) }))}</p>
+            <div class="tablewrap"><table class="tbl">${P.SCALES.filter(k => isNum(plo.scalesEnd[k])).map(k => `<tr><td>${esc(t('scale_' + k))}</td><td>${esc(P.fmtScale(plo.scalesEnd[k]))}</td></tr>`).join('')}</table></div>
+            <details><summary>${esc(t('scalesFix'))}</summary>${scaleInputs('lgs', plo.scalesEnd)}</details>`
+          : `<h4>${esc(t('scalesStart'))}</h4>${scaleInputs('lgs', null)}`; })()}
       <label class="fld">${esc(t('comments'))}<textarea rows="2" id="lg_comments"></textarea></label>
       <button class="btn primary big" data-pact="shiftlogin">${esc(t('loginBtn'))}</button></section>`;
     const loginCard = `<section class="card"><h3>${esc(t('loginTitle'))} · ${esc(C.fmtDT(li.t))}</h3>
@@ -561,7 +569,7 @@ window.ProdUI = function (C) {
       ${li.comments ? `<p><small>${esc(li.comments)}</small></p>` : ''}</section>`;
     const range = shiftRange(day, per);
     const sm = P.shiftSummary(day, per, range, { log: S.shiftLog, jobs: S.jobs, now: now(), codes: codes() });
-    if (!lo) return head + loginCard + runBanner + runCard(day, per) + scalesCard(li, null, day, per) + shiftReconCard(li, null) + `<section class="card"><h3>${esc(t('logoutTitle'))}</h3>
+    if (!lo) return head + loginCard + pointsCard(day, per) + runBanner + runCard(day, per) + scalesCard(li, null, day, per) + shiftReconCard(li, null) + `<section class="card"><h3>${esc(t('logoutTitle'))}</h3>
       <div class="kpis"><div><b>${sm.jobs.length}</b><span>${esc(t('ptab_jobs'))}</span></div><div><b>${sm.issues.length}</b><span>${esc(t('ptab_stops'))}</span></div>
         <div><b>${sm.downtimeMin}</b><span>${esc(t('downtimeMin'))}</span></div></div>
       <label class="fld req">${esc(t('stateNow'))}<select id="lo_state"><option value="on">${esc(t('state_on'))}</option><option value="off">${esc(t('state_off'))}</option></select></label>
@@ -573,6 +581,7 @@ window.ProdUI = function (C) {
       <label class="fld">${esc(t('handoverNotes'))}<textarea rows="2" id="lo_handover"></textarea></label>
       ${P.runState(S.shiftLog, day, per, now() + 24 * 3600000).areas.reproc.on ? `<label class="fld req">${esc(t('reprocBags'))}<input inputmode="numeric" id="lo_bags"></label>` : ''}
       ${C.pinFld('lo_pin', t('leaderPin'))}
+      <div id="lo_tabs">${SC ? SC.html(tabChecks(li, day, per)) : ''}</div>
       <div id="lo_check">${logoutCheckHtml(li, day, per)}</div>
       <button class="btn primary big" data-pact="shiftlogout">${esc(t('logoutBtn'))}</button></section>`;
     return head + loginCard + scalesCard(li, lo, day, per) + shiftReconCard(li, lo) + `<section class="card"><h3>${esc(t('logoutTitle'))} · ${esc(C.fmtDT(lo.t))}</h3>
@@ -652,9 +661,11 @@ window.ProdUI = function (C) {
     const tms = now();
     const rec = Object.assign(base(tms), { kind: 'logout', t: tms, prodDay: sel.day, period: sel.period, shift: sel.day + '/' + sel.period, crew: li.crew,
       state: $('#lo_state').value === 'off' ? 'off' : 'on', activitiesPct, activitiesDone: activitiesPct.map(x => itemLabel(x) + ': ' + x.pct + ' %').join('\n'), scalesEnd: sc.values, shiftKg: q.kg, negative: q.negative,
-      dayB1Kg: dayB1, targetKg: target, achievedPct: P.achievedPct(dayB1, target), comments: $('#lo_comments').value.trim(), handover: (($('#lo_handover') || {}).value || '').trim(), by, byRole: w.role, loginUid: li.uid, leaderPin: 'ok', reproc });
+      dayB1Kg: dayB1, targetKg: target, achievedPct: P.achievedPct(dayB1, target), comments: $('#lo_comments').value.trim(), handover: (($('#lo_handover') || {}).value || '').trim(), by, byRole: w.role, loginUid: li.uid, leaderPin: 'ok', reproc,
+      openPoints: SC ? SC.read(tabChecks(li, sel.day, sel.period)).points : [] });
     try { await DB.batch(runOps.ops.concat([{ store: 'shiftLog', op: 'add', obj: rec }])); } catch (e) { return C.toast(t('saveFailed')); }
     S.operator = by; await DB.setConfig('operator', S.operator);
+    if (SC) SC.reset();
     await reload(); C.toast(t('logoutSaved')); keepScroll();
   }
   // v2.15.0: trabalhos marcados no login (ordens do plano + trabalhos do turno), para o % feito no logout
@@ -756,8 +767,32 @@ window.ProdUI = function (C) {
     sc.bad.forEach(k => out.push(t('lmScale', { s: t('scale_' + k) })));
     if (P.runState(S.shiftLog, day, per, now() + 24 * 3600000).areas.reproc.on) { const b = P.num(($('#lo_bags') || {}).value); if (b === null || isNaN(b) || b < 0 || Math.round(b) !== b) out.push(t('lmBags')); }
     // Zhax 15-12-2026 (10:12): as bins D/M e C/M lêem-se uma vez por dia, no turno da manhã — não seguram o logout
+    if (SC) { const r = SC.read(tabChecks(li, day, per)); if (r.missing.length) out.push(SC.missText(r.missing)); }
     if (!/^[A-Za-z0-9]{4}$/.test((($('#lo_pin') || {}).value) || '')) out.push(t('lmPin'));
     return out;
+  }
+  // Zhax 23-12-2026: no logout, cada separador diz se o turno ficou registado; o que não ficou leva o % feito e o motivo (js/shift-close.js)
+  const SC = window.ShiftClose ? window.ShiftClose({ lang: () => S.lang, esc }) : null;
+  function tabChecks(li, day, per) {
+    const range = shiftRange(day, per), ls = { day, period: per }, on = !!(li && li.state === 'on') || P.runState(S.shiftLog, day, per, Math.min(now(), range[1])).areas.production.on;
+    const inSh = x => inShift(x, ls, range), log = P.effectiveLog(S.shiftLog);
+    const smp = L.effective(S.samples || []).filter(inSh), mq = log.filter(x => x.kind === 'maizeQc' && inSh(x));
+    const prodStock = (S.stocks || []).filter(x => x.scope === 'products' && inSh(x));
+    const ME = C.maintEntries ? C.maintEntries() : [], FE = C.fsscEntries ? C.fsscEntries() : [];
+    const ml = window.Maint ? window.Maint.secLog(ME, 'shift', day, per) : { login: null };
+    const fd = window.Fssc ? window.Fssc.oaDay(FE, day) : { login: null };
+    const runs = P.runningStops(S.shiftLog, day, per);
+    const c = [
+      { key: 'stops', tab: 'stops', label: runs.length ? t('stopRunTitle') + ': ' + runs.length : '', ok: true },
+      { key: 'grain', tab: 'grain', label: t('scMaizeQc'), ok: !on || mq.length > 0 },
+      { key: 'qc', tab: 'qc', label: t('scSamples', { n: smp.length }), ok: !on || smp.length > 0 },
+      // as bins de produto lêem-se no turno da manhã (como as D/M e C/M)
+      { key: 'products', tab: 'products', label: t('scProdStock'), ok: per !== 'D' || !on || prodStock.length > 0 },
+      { key: 'maint', tab: 'maint', label: t('scMaint'), ok: !ml.login || !!ml.logout },
+      { key: 'fssc', tab: 'fssc', label: t('scFssc'), ok: !fd.login || !!fd.logout }
+    ];
+    const items = loginItems(li).map((x, i) => ({ i, label: x.label, pct: P.readPct((document.querySelector('.lo_pct[data-i="' + i + '"]') || {}).value) }));
+    return c.concat(window.ShiftClose ? window.ShiftClose.jobChecks(items) : []);
   }
   function logoutCheckHtml(li, day, per) {
     const m = logoutMissing(li, day, per);
@@ -989,13 +1024,14 @@ window.ProdUI = function (C) {
   const dash = v => v === undefined || v === null || v === '' ? '—' : esc(String(v));
   function maizeTable(rows, edit) {
     const f = S.mzForm, opt = (list, v, lab) => `<option value="">—</option>` + list.map(x => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(lab ? lab(x) : x)}</option>`).join('');
-    return `<div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('emptySpace'))}</th><th>${esc(t('quantityKg'))}</th><th>${esc(t('mzType'))}</th><th>${esc(t('mzGrade'))}</th><th>${esc(t('dateFilled'))}</th><th>${esc(t('holdCol'))}</th></tr>
+    // Zhax 23-12-2026: sem «Data de enchimento»; a coluna da retenção só aparece se alguma bin estiver retida
+    const anyHold = rows.some(r => r.hold);
+    return `<div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('emptySpace'))}</th><th>${esc(t('quantityKg'))}</th><th>${esc(t('mzType'))}</th><th>${esc(t('mzGrade'))}</th>${anyHold ? `<th>${esc(t('holdCol'))}</th>` : ''}</tr>
       ${rows.map(r => { const x = edit ? (f.levels[r.id] || {}) : {};
         const dip = edit ? `<input inputmode="decimal" data-mz="${esc(r.id)}|dipM" value="${esc(x.dipM !== undefined ? x.dipM : '')}" style="max-width:80px">` : isNum(Number(r.dipM)) && String(r.dipM || '').trim() !== '' ? esc(String(r.dipM).replace('.', ',')) : '—';
         const ty = edit ? `<select data-mz="${esc(r.id)}|colour">${opt(P.MZ_TYPES, x.colour !== undefined ? x.colour : r.colour, typeName)}</select>` : esc(typeName(r.colour));
         const gr = edit ? `<select data-mz="${esc(r.id)}|grade">${opt(P.SILO_GRADES, x.grade !== undefined ? x.grade : r.grade)}</select>` : dash(r.grade);
-        return `<tr><td><b>${esc(r.id)}</b></td><td>${dip}</td><td>${isNum(r.kg) ? fmtKg(r.kg) : '—'}</td><td>${ty}</td><td>${gr}</td><td>${r.filled ? esc(C.fmtDT(r.filled).slice(0, 10)) : '—'}</td>
-          <td>${r.hold ? `<span class="chip d-reject">${esc(t('onHold'))}</span>` : '—'}</td></tr>`; }).join('')}</table></div>`;
+        return `<tr><td><b>${esc(r.id)}</b></td><td>${dip}</td><td>${isNum(r.kg) ? fmtKg(r.kg) : '—'}</td><td>${ty}</td><td>${gr}</td>${anyHold ? `<td>${r.hold ? `<span class="chip d-reject">${esc(t('onHold'))}</span>` : '—'}</td>` : ''}</tr>`; }).join('')}</table></div>`;
   }
   function gradeTotals(rows) {
     const T = {}; rows.forEach(r => { if (!isNum(r.kg)) return; const g = r.grade || '—'; T[g] = (T[g] || 0) + r.kg; });
@@ -2527,7 +2563,9 @@ window.ProdUI = function (C) {
   function onInput(el) {
     if (el.dataset && el.dataset.mz && S.mzForm) return onChange(el);
     if (el.dataset && el.dataset.pq && S.pqForm) return onChange(el);
-    if (($('#lo_check')) && (/^lo_|^los_/.test(el.id || '') || el.classList.contains('lo_pct'))) { const sel = shiftSel(), li = shiftRec('login', sel.day, sel.period); if (li) $('#lo_check').innerHTML = logoutCheckHtml(li, sel.day, sel.period); }
+    if (($('#lo_check')) && (/^lo_|^los_/.test(el.id || '') || el.classList.contains('lo_pct') || el.classList.contains('sc-pct') || el.classList.contains('sc-why'))) { const sel = shiftSel(), li = shiftRec('login', sel.day, sel.period);
+      if (li && el.classList.contains('lo_pct') && $('#lo_tabs') && SC) { SC.read(tabChecks(li, sel.day, sel.period)); $('#lo_tabs').innerHTML = SC.html(tabChecks(li, sel.day, sel.period)); }
+      if (li) $('#lo_check').innerHTML = logoutCheckHtml(li, sel.day, sel.period); }
     if (el.id === 'st_start' || el.id === 'st_end') { stopDur(); return true; }
     if (el.dataset.dip) { const o = $('#dipv_' + el.dataset.dip); if (o) o.innerHTML = dipKgText(el.value, P.dipKg(el.value)); return true; }
     if (el.dataset.jbl && S.jobForm) {

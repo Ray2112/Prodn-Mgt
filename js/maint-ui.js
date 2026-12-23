@@ -29,9 +29,9 @@ window.MaintUI = function (C) {
       rfBig: 'REESTRIAGEM', rcBig: 'TROCA DE ROLOS', invTitle: 'Inventário de consumíveis', invAuto: 'O consumo registado (consumíveis e material usado nos trabalhos) sai do stock automaticamente. Só conta se o nome e a unidade forem os do catálogo.', usedQty: 'consumido', inStock: 'Em stock', required: 'Necessário', heldPct: '% do necessário', addQty: 'Entrada (+)', subQty: 'Saída (−)',
       moveQty: 'Quantidade', ordersT: 'Encomendas', newOrder: 'Nova encomenda', ordName: 'Nome', ordDescr: 'Descrição', glose: 'N.º Glose', invNone: 'Catálogo vazio: junte artigos no Catálogo (em baixo).', reqOnlyTop: 'Necessário: PIN.',
       techs: 'N.º de técnicos', eta: 'Hora prevista de fim', consUsed: 'Consumíveis', overdueTitle: 'Preventiva em atraso', intervention: 'Intervenção feita',
-      rfTitle: 'Reestriagem de rolos', rcTitle: 'Troca de rolos', rfAwait: 'Rolos à espera de reestriagem', poImport: 'Importar ordem de compra (PDF)', poImportNote: 'PDF da Ordem de Compra com texto (não digitalizada): cada artigo passa a uma encomenda depois de conferir.', poNo: 'Ordem de compra', poDup: 'Atenção: esta ordem de compra já foi importada.', poWarn: 'Avisos da leitura', poArt: 'Artigo', poDelivery: 'Entrega', poPrice: 'Preço unit.', poTotal: 'Total líquido', poTotalDoc: 'Total do documento (com IVA)', poNote: 'A encomenda não muda o stock; o stock muda quando o material chega (±).', poInCat: 'no catálogo', poFail: 'Não foi possível ler o PDF (tem de ter texto, não pode ser digitalizado).', poNoLines: 'Não encontrei artigos no PDF.', poSaved: '{n} encomenda(s) gravada(s)', specFull: 'Especificação da passagem (tabela de estrias)', spLen: 'Comprimento', spDia: 'Diâmetro nominal', spFlutes: 'Estrias', spAngle: 'Ângulo', spSpiral: 'Espiral', spLand: 'Patamar', spPos: 'Posição', spRpm: 'RPM', spRatio: 'Relação', spKw: 'Motor kW', rfFluting: 'Rolos em reestriagem', rfTest: 'Teste depois da reestriagem', rfDone: 'Testados',
+      rfTitle: 'Reestriagem de rolos', rcTitle: 'Troca de rolos', rfAwait: 'Rolos à espera de reestriagem', paTitle: 'Análise das compras', paNote: '{n} linha(s) com preço nos últimos 90 dias', paSup: 'Gasto por fornecedor', paItems: 'Artigos com mais gasto', poImport: 'Importar ordem de compra ou lista (PDF ou Excel)', poToCat: 'juntar ao catálogo', poCatNote: 'Artigos que não estão no catálogo podem ser juntados (marcados).', poCatSaved: '{n} artigo(s) juntado(s) ao catálogo', poImportNote: 'PDF da Ordem de Compra com texto (não digitalizada) ou folha de Excel com colunas Descrição, Qtd, Un., Preço: cada artigo com quantidade passa a uma encomenda depois de conferir; os novos podem entrar no catálogo.', poNo: 'Ordem de compra', poDup: 'Atenção: esta ordem de compra já foi importada.', poWarn: 'Avisos da leitura', poArt: 'Artigo', poDelivery: 'Entrega', poPrice: 'Preço unit.', poTotal: 'Total líquido', poTotalDoc: 'Total do documento (com IVA)', poNote: 'A encomenda não muda o stock; o stock muda quando o material chega (±).', poInCat: 'no catálogo', poFail: 'Não foi possível ler o PDF (tem de ter texto, não pode ser digitalizado).', poNoLines: 'Não encontrei artigos no PDF.', poSaved: '{n} encomenda(s) gravada(s)', specFull: 'Especificação da passagem (tabela de estrias)', spLen: 'Comprimento', spDia: 'Diâmetro nominal', spFlutes: 'Estrias', spAngle: 'Ângulo', spSpiral: 'Espiral', spLand: 'Patamar', spPos: 'Posição', spRpm: 'RPM', spRatio: 'Relação', spKw: 'Motor kW', rfFluting: 'Rolos em reestriagem', rfTest: 'Teste depois da reestriagem', rfDone: 'Testados',
       rollId: 'ID do rolo', spec: 'Especificação', diameter: 'Diâmetro (mm)', rollState: 'Estado', rs_normal: 'Normal', rs_bad: 'Mau', rs_discard: 'Abater', rfAdd: 'Juntar rolo',
-      rfStart: 'Iniciar', rfEnd: 'Terminar', startedAt: 'Início', finishedAt: 'Fim', careResult: 'Resultado', cr_excellent: 'Excelente', cr_ok: 'OK', cr_bad: 'Mau', cr_redo: 'Refazer', rfTestBtn: 'Registar teste',
+      rfStartSel: 'Iniciar reestriagem dos seleccionados', rfPickNone: 'Seleccione pelo menos um rolo.', rrTitle: 'Registo de rolos', rrNote: 'Todos os rolos das Definições dos rolos e da reestriagem; o histórico fica guardado até o rolo ser abatido.', rrStatus: 'Estado', rrFlutes: 'Reestriagens', rrHist: 'Histórico de reestriagem', rrSend: 'Enviar p/ reestriar', rr_inMill: 'Na moagem', rr_awaiting: 'A aguardar reestriagem', rr_fluting: 'Em reestriagem', rr_toTest: 'Por testar', rr_discard: 'Abatido', rfStart: 'Iniciar', rfEnd: 'Terminar', startedAt: 'Início', finishedAt: 'Fim', careResult: 'Resultado', cr_excellent: 'Excelente', cr_ok: 'OK', cr_bad: 'Mau', cr_redo: 'Refazer', rfTestBtn: 'Registar teste',
       rfPick: 'Rolos a reestriar neste turno', rcPick: 'Trocas a fazer neste turno', rcPlanned: 'Trocas planeadas', rcWorking: 'Em troca', rcResolved: 'Feitas', rcAdd: 'Planear troca', passage: 'Passagem',
       enteredOn: 'Data registada', people: 'N.º de pessoas', rcStart: 'Iniciar troca', rcDoneBtn: 'Troca feita', rollHoursOld: 'Horas dos rolos (registo anterior)',
       title: 'Manutenção', t_shift: 'Turno', t_work: 'Intervenções', t_pm: 'Preventiva', t_rolls: 'Rolos', t_cons: 'Consumíveis',
@@ -46,7 +46,7 @@ window.MaintUI = function (C) {
       sumStops: 'Paragens', sumMin: 'min de paragem', sumWork: 'Intervenções', sumCons: 'Consumíveis',
       notInKpi: 'Registos de manutenção separados do diário de turno: estes minutos não entram no indicador de 72 min/dia.',
       newStop: 'Nova paragem', category: 'Categoria', c_Process: 'Processo', c_Breakdown: 'Avaria', c_Other: 'Outra', code: 'Código de paragem',
-      stopKind: 'Tipo de paragem', k_mechanical: 'Mecânica', k_electrical: 'Eléctrica', k_process: 'Processo', k_other: 'Outra', stopAction: 'Acção tomada',
+      stopKind: 'Tipo de paragem', bdKind: 'Tipo de avaria', k_mechanical: 'Mecânica', k_electrical: 'Eléctrica', k_process: 'Processo', k_other: 'Outra', stopAction: 'Acção tomada',
       durCalc: 'Duração: {m} min', durHint: 'A duração é calculada da hora de início e de fim.',
       line: 'Linha / área', equipment: 'Equipamento', startTime: 'Hora de início', durationMin: 'Duração (min)', description: 'Descrição da falha',
       newWork: 'Nova intervenção', stopLink: 'Paragem associada', noLink: '— nenhuma', workType: 'Tipo', w_corrective: 'Correctiva', w_preventive: 'Preventiva',
@@ -94,9 +94,9 @@ window.MaintUI = function (C) {
       rfBig: 'RE-FLUTING', rcBig: 'ROLL CHANGE', invTitle: 'Consumables inventory', invAuto: 'Recorded usage (consumables and material used on jobs) comes off stock automatically. It only counts when the name and unit match the catalogue.', usedQty: 'used', inStock: 'In stock', required: 'Required', heldPct: '% of required', addQty: 'Add (+)', subQty: 'Remove (−)',
       moveQty: 'Quantity', ordersT: 'Orders', newOrder: 'New order', ordName: 'Name', ordDescr: 'Description', glose: 'Glose no.', invNone: 'Catalogue empty: add items in the Catalogue (below).', reqOnlyTop: 'Required: only with a Supervisor-or-above PIN.',
       techs: 'No. of technicians', eta: 'Estimated finish time', consUsed: 'Consumables', overdueTitle: 'Overdue preventive', intervention: 'Intervention done',
-      rfTitle: 'Roll fluting', rcTitle: 'Roll change', rfAwait: 'Rolls awaiting fluting', poImport: 'Import purchase order (PDF)', poImportNote: 'Purchase order PDF with text (not a scan): each item becomes an order after you check it.', poNo: 'Purchase order', poDup: 'Note: this purchase order was already imported.', poWarn: 'Reading warnings', poArt: 'Article', poDelivery: 'Delivery', poPrice: 'Unit price', poTotal: 'Net total', poTotalDoc: 'Document total (with VAT)', poNote: 'An order does not change the stock; the stock changes when the material arrives (±).', poInCat: 'in catalogue', poFail: 'Could not read the PDF (it must have text, not be a scan).', poNoLines: 'No items found in the PDF.', poSaved: '{n} order(s) saved', specFull: 'Passage specification (fluting table)', spLen: 'Length', spDia: 'Nominal diameter', spFlutes: 'Flutes', spAngle: 'Angle', spSpiral: 'Spiral', spLand: 'Land', spPos: 'Position', spRpm: 'RPM', spRatio: 'Ratio', spKw: 'Motor kW', rfFluting: 'Rolls being fluted', rfTest: 'Test after fluting', rfDone: 'Tested',
+      rfTitle: 'Roll fluting', rcTitle: 'Roll change', rfAwait: 'Rolls awaiting fluting', paTitle: 'Purchases analysis', paNote: '{n} priced line(s) in the last 90 days', paSup: 'Spend by supplier', paItems: 'Items with the most spend', poImport: 'Import purchase order or list (PDF or Excel)', poToCat: 'add to catalogue', poCatNote: 'Items not in the catalogue can be added (ticked).', poCatSaved: '{n} item(s) added to the catalogue', poImportNote: 'Purchase order PDF with text (not a scan) or an Excel sheet with Description, Qty, Unit, Price columns: each item with a quantity becomes an order after you check it; new items can go into the catalogue.', poNo: 'Purchase order', poDup: 'Note: this purchase order was already imported.', poWarn: 'Reading warnings', poArt: 'Article', poDelivery: 'Delivery', poPrice: 'Unit price', poTotal: 'Net total', poTotalDoc: 'Document total (with VAT)', poNote: 'An order does not change the stock; the stock changes when the material arrives (±).', poInCat: 'in catalogue', poFail: 'Could not read the PDF (it must have text, not be a scan).', poNoLines: 'No items found in the PDF.', poSaved: '{n} order(s) saved', specFull: 'Passage specification (fluting table)', spLen: 'Length', spDia: 'Nominal diameter', spFlutes: 'Flutes', spAngle: 'Angle', spSpiral: 'Spiral', spLand: 'Land', spPos: 'Position', spRpm: 'RPM', spRatio: 'Ratio', spKw: 'Motor kW', rfFluting: 'Rolls being fluted', rfTest: 'Test after fluting', rfDone: 'Tested',
       rollId: 'Roll ID', spec: 'Specification', diameter: 'Diameter (mm)', rollState: 'State', rs_normal: 'Normal', rs_bad: 'Bad', rs_discard: 'Discard', rfAdd: 'Add roll',
-      rfStart: 'Start', rfEnd: 'Finish', startedAt: 'Started', finishedAt: 'Finished', careResult: 'Result', cr_excellent: 'Excellent', cr_ok: 'OK', cr_bad: 'Bad', cr_redo: 'Re-do', rfTestBtn: 'Record test',
+      rfStartSel: 'Start fluting selected', rfPickNone: 'Select at least one roll.', rrTitle: 'Roll register', rrNote: 'All rolls from Roll settings and fluting; the history is kept until the roll is discarded.', rrStatus: 'Status', rrFlutes: 'Flutings', rrHist: 'Fluting history', rrSend: 'Send for fluting', rr_inMill: 'In the mill', rr_awaiting: 'Awaiting fluting', rr_fluting: 'Fluting', rr_toTest: 'To test', rr_discard: 'Discarded', rfStart: 'Start', rfEnd: 'Finish', startedAt: 'Started', finishedAt: 'Finished', careResult: 'Result', cr_excellent: 'Excellent', cr_ok: 'OK', cr_bad: 'Bad', cr_redo: 'Re-do', rfTestBtn: 'Record test',
       rfPick: 'Rolls to flute this shift', rcPick: 'Changes to do this shift', rcPlanned: 'Planned changes', rcWorking: 'Being changed', rcResolved: 'Done', rcAdd: 'Plan a change', passage: 'Passage',
       enteredOn: 'Date entered', people: 'No. of people', rcStart: 'Start change', rcDoneBtn: 'Change done', rollHoursOld: 'Roll hours (previous register)',
       title: 'Maintenance', t_shift: 'Shift', t_work: 'Interventions', t_pm: 'Preventive', t_rolls: 'Rolls', t_cons: 'Consumables',
@@ -111,7 +111,7 @@ window.MaintUI = function (C) {
       sumStops: 'Stoppages', sumMin: 'stop min', sumWork: 'Interventions', sumCons: 'Consumables',
       notInKpi: 'Maintenance records are separate from the shift log: these minutes do not count towards the 72 min/day KPI.',
       newStop: 'New stoppage', category: 'Category', c_Process: 'Process', c_Breakdown: 'Breakdown', c_Other: 'Other', code: 'Downtime code',
-      stopKind: 'Stoppage type', k_mechanical: 'Mechanical', k_electrical: 'Electrical', k_process: 'Process', k_other: 'Other', stopAction: 'Action taken',
+      stopKind: 'Stoppage type', bdKind: 'Breakdown type', k_mechanical: 'Mechanical', k_electrical: 'Electrical', k_process: 'Process', k_other: 'Other', stopAction: 'Action taken',
       durCalc: 'Duration: {m} min', durHint: 'The duration is calculated from the start and end times.',
       line: 'Line / area', equipment: 'Equipment', startTime: 'Start time', durationMin: 'Duration (min)', description: 'Fault description',
       newWork: 'New intervention', stopLink: 'Linked stoppage', noLink: '— none', workType: 'Type', w_corrective: 'Corrective', w_preventive: 'Preventive',
@@ -165,6 +165,7 @@ window.MaintUI = function (C) {
   const inp = (k, v, extra) => `<input data-mf="${k}" value="${esc(v)}" ${extra || ''}>`;
   const area = (k, v) => `<textarea rows="2" data-mf="${k}">${esc(v)}</textarea>`;
   // v2.17.0 / v0.20.0: com C.who (Moagem de Milho) pede-se só o PIN; sem C.who (Silo Cereais) mantém-se o nome
+  const BD_KINDS = ['mechanical', 'electrical', 'process', 'other'];   // Zhax 23-12-2026: como na Silos de Grão
   const byF = f => C.who ? fld(t('pin'), `<input type="password" maxlength="4" autocomplete="off" data-mf="whopin" value="">`, 1) : fld(t('by'), inp('by', f.by), 1);
   const nameF = (k, v, lab) => C.who ? '' : fld(t(lab), inp(k, v), 1);
   const lineSel = cur => `<select data-mf="lineId"><option value="">—</option>${C.lines().map(l => opt(l.id, cur, l.name)).join('')}</select>`;
@@ -317,7 +318,8 @@ window.MaintUI = function (C) {
       const CAT = pmCat(), pm = f.pm.map(id => CAT.find(c => c.id === id)).filter(Boolean);
       const bds = f.bds.filter(b => b.mill || String(b.description || '').trim());
       if (bds.some(b => ['C', 'D'].indexOf(b.mill) < 0 || !String(b.description || '').trim())) return errs(['mill', 'breakdownDesc']);
-      if (bds.some(b => { const n = M.num(b.techs); return String(b.techs || '').trim() !== '' && (n === null || isNaN(n) || n < 0 || Math.round(n) !== n); })) return errs(['techs']);
+      // Zhax 23-12-2026: máquina e tipo de avaria (mecânica, eléctrica, processo, outra); sem n.º de técnicos
+      if (bds.some(b => !String(b.machine || '').trim() || BD_KINDS.indexOf(b.kind) < 0)) return errs(['machine', 'bdKind']);
       // cada preventiva escolhida fica planeada para esta semana (se ainda não tiver trabalho em aberto), como no registo anterior
       const w = week(), due = (M.weekRange(w) || [])[1] || today();
       try {
@@ -325,7 +327,7 @@ window.MaintUI = function (C) {
           week: w, dueDate: due, lineId: null, equipment: c.task.code + ' ' + c.task.asset, task: c.task.task + ' — ' + t('fq_' + c.task.freq), taskId: c.id, taskFreq: c.task.freq, responsible: f.by, by: f.by });
       } catch (e) { C.toast(t('saveFailed')); return; }
       return save({ kind: K, pm: pm.map(c => ({ taskId: c.id, label: c.task.code + ' · ' + pmName(c.task.asset) + ' — ' + pmName(c.task.task) })),
-        bds: bds.map(b => ({ mill: b.mill, description: String(b.description).trim(), consumables: String(b.consumables || '').trim(), techs: M.num(b.techs), eta: b.eta || '' })), notes: f.notes.trim(), by: f.by, byRole: f.byRole }, t('loginDone'));
+        bds: bds.map(b => ({ mill: b.mill, machine: String(b.machine || '').trim(), kind: b.kind, description: String(b.description).trim(), consumables: String(b.consumables || '').trim(), eta: b.eta || '' })), notes: f.notes.trim(), by: f.by, byRole: f.byRole }, t('loginDone'));
     }
     const items = f.sec === 'flute' ? M.rollFlow(st.entries).awaiting.filter(a => f.rolls.indexOf(a.uid) >= 0).map(a => ({ ref: a.uid, label: a.rollId }))
       : M.changeFlow(st.entries).planned.filter(p => f.plans.indexOf(p.uid) >= 0).map(p => ({ ref: p.uid, label: p.passage }));
@@ -356,15 +358,17 @@ window.MaintUI = function (C) {
         `<label class="mt-chk"><input type="checkbox" data-mact="secpick" data-v="pm" data-uid="${esc(c.id)}" ${f.pm.indexOf(c.id) >= 0 ? 'checked' : ''}> ${esc(c.task.code + ' · ' + pmName(c.task.asset) + ' — ' + pmName(c.task.task))}${c.overdue ? ' ⏰' : ''}</label>`).join('') || `<p class="mt-sub">${esc(t('none'))}</p>`}
       <div class="mt-box" style="border:2px solid var(--rej,#b00020)"><h3 style="margin:0 0 6px">🔧 ${esc(t('bdTitle'))}</h3>${f.bds.map((b, i) => `<div class="mt-box"><div class="grid2">
         ${fld(t('mill'), `<select data-mbd="${i}|mill"><option value="">—</option>${['C', 'D'].map(m => opt(m, b.mill, t('mill' + m))).join('')}</select>`, 1)}
-        ${fld(t('techs'), `<input data-mbd="${i}|techs" inputmode="numeric" value="${esc(b.techs || '')}">`)}
+        ${fld(t('machine'), `<input data-mbd="${i}|machine" list="mtMachines" value="${esc(b.machine || '')}">`, 1)}
+        ${fld(t('bdKind'), `<select data-mbd="${i}|kind"><option value="">—</option>${BD_KINDS.map(k => opt(k, b.kind, t('k_' + k))).join('')}</select>`, 1)}
         ${fld(t('eta'), `<input data-mbd="${i}|eta" type="time" value="${esc(b.eta || '')}">`)}</div>
         ${fld(t('breakdownDesc'), `<textarea rows="2" data-mbd="${i}|description">${esc(b.description || '')}</textarea>`, 1)}
         ${fld(t('consUsed'), `<textarea rows="2" data-mbd="${i}|consumables">${esc(b.consumables || '')}</textarea>`)}
         <button type="button" class="btn small" data-mact="bdrm" data-v="${i}">✕</button></div>`).join('')}
+      <datalist id="mtMachines">${Array.from(new Set((C.pmTasks ? C.pmTasks() : []).map(x => x.code + ' ' + pmName(x.asset)))).sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
       <button type="button" class="btn primary small" data-mact="bdadd">＋ ${esc(t('bdAdd'))}</button></div>`;
     const extra = li => `${(li.pm || []).length ? `<div><b>${esc(t('pmPlanned'))}:</b> ${esc(li.pm.map(x => x.label).join(' | '))}</div>` : ''}
       <div class="mt-box" style="border:2px solid var(--rej,#b00020)"><h3 style="margin:0 0 6px">🔧 ${esc(t('bdTitle'))} (${(li.bds || []).length})</h3>${(li.bds || []).length ? '' : `<p class="mt-sub">${esc(t('bdNone'))}</p>`}
-      ${(li.bds || []).map(b => `<div><b>${esc(t('mill' + b.mill))}</b>: ${esc(b.description)}${b.consumables ? ' · ' + esc(t('consUsed')) + ': ' + esc(b.consumables) : ''}${isNum(b.techs) ? ' · ' + esc(t('techs')) + ' ' + b.techs : ''}${b.eta ? ' · ' + esc(t('eta')) + ' ' + esc(b.eta) : ''}</div>`).join('')}</div>`;
+      ${(li.bds || []).map(b => `<div><b>${esc(t('mill' + b.mill))}${b.machine ? ' · ' + esc(b.machine) : ''}${b.kind ? ' · ' + esc(t('k_' + b.kind)) : ''}</b>: ${esc(b.description)}${b.consumables ? ' · ' + esc(t('consUsed')) + ': ' + esc(b.consumables) : ''}${isNum(b.techs) ? ' · ' + esc(t('techs')) + ' ' + b.techs : ''}${b.eta ? ' · ' + esc(t('eta')) + ' ' + esc(b.eta) : ''}</div>`).join('')}</div>`;
     if (!st.pmFilter) st.pmFilter = 'late';
     const P2 = M.pmToDate(st.entries, today()), pc = v => v === null ? '—' : nf(v) + ' %';
     return secBlock('shift', extra, loginForm) + `<section class="card"><h3>${esc(t('pmToDateTitle'))} (${P2.planned})</h3>
@@ -374,26 +378,33 @@ window.MaintUI = function (C) {
   }
   // ----- rolos: reestriagem e troca -----
   function vRolls2() {
-    const RF = M.rollFlow(st.entries), CF = M.changeFlow(st.entries), f = st.form, PS = C.passages() || [];
+    const RF = M.rollFlow(st.entries), CF = M.changeFlow(st.entries), f = st.form, PS = C.passages() || [], RR = M.rollRegister(PS, st.entries);
     const pickF = (list, key, lab) => fo => list.map(x => `<label class="mt-chk"><input type="checkbox" data-mact="secpick" data-v="${key}" data-uid="${esc(x.uid)}" ${fo[key].indexOf(x.uid) >= 0 ? 'checked' : ''}> ${esc(lab(x))}</label>`).join('') || `<p class="mt-sub">${esc(t('none'))}</p>`;
     const itemsRO = li => (li.items || []).length ? `<div>${esc(li.items.map(x => x.label).join(' | '))}</div>` : `<p class="mt-sub">${esc(t('noItems'))}</p>`;
     const form = (kind, inner, act) => f && f.kind === kind ? `<div class="mt-box">${inner}${byF(f)}${saveBtns(act)}</div>` : '';
     const rowBtn = (act, uid, lab) => st.form ? '' : `<button type="button" class="btn small" data-mact="${act}" data-uid="${esc(uid)}">${esc(lab)}</button>`;
     const fl = `<datalist id="mtSpecs">${Array.from(new Set(PS.map(p => p.fluteSpec).filter(Boolean))).map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
-    const flute = secBlock('flute', itemsRO, pickF(RF.awaiting.filter(a => a.state !== 'discard'), 'rolls', a => a.rollId + (a.spec ? ' · ' + a.spec : ''))) +
-      `<section class="card"><h3>${esc(t('rfAwait'))}</h3>
-        <table class="mt-t"><tr><td><b>${esc(t('passage'))}</b></td><td><b>${esc(t('rollId'))}</b></td><td><b>${esc(t('spec'))}</b></td><td><b>${esc(t('diameter'))}</b></td><td><b>${esc(t('rollState'))}</b></td><td></td></tr>
-        ${RF.awaiting.map(a => `<tr><td>${esc(a.passage || '—')}</td><td>${esc(a.rollId)}${a.redo ? ' ↻' : ''}</td><td>${esc(a.spec || '—')}</td><td>${a.diameter !== null && a.diameter !== undefined && a.diameter !== '' ? esc(nf(a.diameter)) : '—'}</td><td>${esc(t('rs_' + a.state))}</td>
-          <td>${a.state !== 'discard' ? rowBtn('rfstart', a.uid, t('rfStart')) : ''}</td></tr>${f && f.kind === 'rollFlute' && f.awaitUid === a.uid ? `<tr><td colspan="6">${form('rollFlute', fld(t('startedAt'), inp('startTime', f.startTime, 'type="time"'), 1), 'saverfstart')}</td></tr>` : ''}`).join('')}</table>
+    // Zhax 23-12-2026: «não vejo a fila» — a fila de espera e o registo de rolos vêm primeiro; o login/logout da reestriagem fica no fim
+    const fluteLog = secBlock('flute', itemsRO, pickF(RF.awaiting.filter(a => a.state !== 'discard'), 'rolls', a => a.rollId + (a.spec ? ' · ' + a.spec : '')));
+    const flute = `<section class="card"><h3>${esc(t('rfAwait'))} (${RF.awaiting.length})</h3>
+        <table class="mt-t"><tr><td></td><td><b>${esc(t('passage'))}</b></td><td><b>${esc(t('rollId'))}</b></td><td><b>${esc(t('spec'))}</b></td><td><b>${esc(t('diameter'))}</b></td><td><b>${esc(t('rollState'))}</b></td><td></td></tr>
+        ${RF.awaiting.map(a => `<tr><td>${a.state !== 'discard' && !st.form ? `<input type="checkbox" data-mact="rfpick" data-uid="${esc(a.uid)}" ${(st.rfPick || []).indexOf(a.uid) >= 0 ? 'checked' : ''}>` : ''}</td><td>${esc(a.passage || '—')}</td><td>${esc(a.rollId)}${a.redo ? ' ↻' : ''}</td><td>${esc(a.spec || '—')}</td><td>${a.diameter !== null && a.diameter !== undefined && a.diameter !== '' ? esc(nf(a.diameter)) : '—'}</td><td>${esc(t('rs_' + a.state))}</td>
+          <td>${a.state !== 'discard' ? rowBtn('rfstart', a.uid, t('rfStart')) : ''}</td></tr>${f && f.kind === 'rollFlute' && f.awaitUid === a.uid ? `<tr><td colspan="7">${form('rollFlute', fld(t('startedAt'), inp('startTime', f.startTime, 'type="time"'), 1), 'saverfstart')}</td></tr>` : ''}`).join('')}</table>
         ${form('rollAwait', `${fld(t('passage'), `<select data-mf="passage"><option value="">—</option>${PS.map(p => opt(p.lineId + ' ' + p.name, f && f.passage, p.lineId + ' · ' + pmName(p.name))).join('')}</select>`, 1)}<div class="grid2">${fld(t('rollId'), inp('rollId', f && f.rollId), 1)}${fld(t('diameter'), inp('diameter', f && f.diameter, 'inputmode="decimal"'))}
           ${fld(t('rollState'), `<select data-mf="state">${M.ROLL_STATE.map(x => opt(x, f && f.state, t('rs_' + x))).join('')}</select>`, 1)}</div>${fld(t('spec'), inp('spec', f && f.spec, 'list="mtSpecs"'))}${fl}${specInfo(PS, f && f.passage)}${fld(t('comments'), area('note', f && f.note))}`, 'saverfawait')}
-        ${st.form ? '' : `<button type="button" class="btn primary" data-mact="new" data-v="rollAwait">＋ ${esc(t('rfAdd'))}</button>`}</section>
+        ${form('rollFluteMany', `<p class="mt-sub">${esc(RF.awaiting.filter(a => (f && f.uids || []).indexOf(a.uid) >= 0).map(a => a.rollId).join(', '))}</p>` + fld(t('startedAt'), inp('startTime', f && f.startTime, 'type="time"'), 1), 'saverfmany')}
+        ${st.form ? '' : `<div class="row"><button type="button" class="btn primary" data-mact="new" data-v="rollAwait">＋ ${esc(t('rfAdd'))}</button>${RF.awaiting.some(a => a.state !== 'discard') ? `<button type="button" class="btn" data-mact="rfmany">▶ ${esc(t('rfStartSel'))} (${(st.rfPick || []).length})</button>` : ''}</div>`}</section>
       <section class="card"><h3>${esc(t('rfFluting'))}</h3><table class="mt-t"><tr><td><b>${esc(t('rollId'))}</b></td><td><b>${esc(t('startedAt'))}</b></td><td></td></tr>
         ${RF.fluting.map(x => `<tr><td>${esc(x.roll.rollId)}</td><td>${esc(ddmm(x.prodDay))} ${esc(hhmm(x.startT || x.t))}</td><td>${rowBtn('rfend', x.uid, t('rfEnd'))}</td></tr>${f && f.kind === 'rollFluteEnd' && f.fluteUid === x.uid ? `<tr><td colspan="3">${form('rollFluteEnd', fld(t('finishedAt'), inp('endTime', f.endTime, 'type="time"'), 1), 'saverfend')}</td></tr>` : ''}`).join('') || `<tr><td colspan="3">—</td></tr>`}</table></section>
       <section class="card"><h3>${esc(t('rfTest'))}</h3><table class="mt-t"><tr><td><b>${esc(t('rollId'))}</b></td><td><b>${esc(t('startedAt'))}</b></td><td><b>${esc(t('finishedAt'))}</b></td><td></td></tr>
         ${RF.toTest.map(x => `<tr><td>${esc(x.roll.rollId)}</td><td>${esc(hhmm(x.startT || x.t))}</td><td>${x.endT ? esc(ddmm(new Date(x.endT).toISOString().slice(0, 10))) + ' ' + esc(hhmm(x.endT)) : '—'}</td><td>${rowBtn('rfcare', x.uid, t('rfTestBtn'))}</td></tr>
           ${f && f.kind === 'rollCare' && f.fluteUid === x.uid ? `<tr><td colspan="4">${form('rollCare', fld(t('careResult'), `<select data-mf="result"><option value="">—</option>${M.CARE_RESULTS.map(r => opt(r, f.result, t('cr_' + r))).join('')}</select>`, 1) + fld(t('comments'), area('note', f.note)), 'saverfcare')}</td></tr>` : ''}`).join('') || `<tr><td colspan="4">—</td></tr>`}</table>
-        <h4>${esc(t('rfDone'))}</h4><table class="mt-t">${RF.done.slice(0, 10).map(x => `<tr><td>${esc(x.roll.rollId)}</td><td>${esc(t('cr_' + x.result))}</td><td>${esc(hhmm(x.careT))}</td></tr>`).join('') || '<tr><td>—</td></tr>'}</table></section>`;
+        <h4>${esc(t('rfDone'))}</h4><table class="mt-t">${RF.done.slice(0, 10).map(x => `<tr><td>${esc(x.roll.rollId)}</td><td>${esc(t('cr_' + x.result))}</td><td>${esc(hhmm(x.careT))}</td></tr>`).join('') || '<tr><td>—</td></tr>'}</table></section>
+      <section class="card"><h3>${esc(t('rrTitle'))} (${RR.length})</h3><p class="mt-sub">${esc(t('rrNote'))}</p>
+        <table class="mt-t"><tr><td><b>${esc(t('passage'))}</b></td><td><b>${esc(t('rollId'))}</b></td><td><b>${esc(t('rrStatus'))}</b></td><td><b>${esc(t('rrFlutes'))}</b></td><td></td></tr>
+        ${RR.map(r => `<tr><td>${esc(r.passage || '—')}</td><td>${esc(r.rollId)}</td><td>${esc(t('rr_' + r.status))}${r.lastResult ? ' · ' + esc(t('cr_' + r.lastResult)) : ''}</td><td>${r.flutes.length}</td>
+          <td>${(r.status === 'inMill') && !st.form ? `<button type="button" class="btn small" data-mact="rrsend" data-v="${esc(r.rollId)}" data-uid="${esc(r.passage || '')}">${esc(t('rrSend'))}</button>` : ''}</td></tr>
+          ${r.flutes.length ? `<tr><td colspan="5"><details><summary class="mt-sub">${esc(t('rrHist'))}</summary>${r.flutes.map(x => `<div class="mt-sub">${esc(ddmm(new Date(x.startT).toISOString().slice(0, 10)))} ${esc(hhmm(x.startT))} → ${x.endT ? esc(ddmm(new Date(x.endT).toISOString().slice(0, 10))) + ' ' + esc(hhmm(x.endT)) : '…'} · ${x.result ? esc(t('cr_' + x.result)) : '—'} · ${esc(x.by || '')}</div>`).join('')}</details></td></tr>` : ''}`).join('') || `<tr><td colspan="5">—</td></tr>`}</table></section>` + fluteLog;
     const change = secBlock('change', itemsRO, pickF(CF.planned, 'plans', p => p.passage)) +
       `<section class="card"><h3>${esc(t('rcPlanned'))}</h3><table class="mt-t"><tr><td><b>${esc(t('passage'))}</b></td><td><b>${esc(t('enteredOn'))}</b></td><td><b>${esc(t('comments'))}</b></td><td></td></tr>
         ${CF.planned.map(p => `<tr><td>${esc(p.passage)}</td><td>${esc(ddmm(p.date))}</td><td>${esc(p.note || '')}</td><td>${rowBtn('rcstart', p.uid, t('rcStart'))}</td></tr>
@@ -416,6 +427,14 @@ window.MaintUI = function (C) {
   }
   async function saveRfAwait() { const f = st.form; if (errs(M.validateRollAwait(f).concat(String(f.passage || '').trim() ? [] : ['passage']))) return; await save({ kind: 'rollAwait', passage: f.passage, rollId: f.rollId.trim(), spec: String(f.spec || '').trim(), diameter: M.num(f.diameter), state: f.state, note: String(f.note || '').trim(), by: f.by }); }
   async function saveRfStart() { const f = st.form, s = sh(), a = M.rollFlow(st.entries).awaiting.find(x => x.uid === f.awaitUid); const startT = shiftMs(s.day, s.period, f.startTime); if (!a || startT === null) return errs(['startTime']); await save({ kind: 'rollFlute', awaitUid: a.uid, rollId: a.rollId, startT, by: f.by }); }
+  async function saveRfMany() {
+    const f = st.form, s = sh(), A = M.rollFlow(st.entries).awaiting.filter(x => (f.uids || []).indexOf(x.uid) >= 0 && x.state !== 'discard'), startT = shiftMs(s.day, s.period, f.startTime);
+    if (!A.length) return errs(['rollId']); if (startT === null) return errs(['startTime']);
+    const now = Date.now();
+    try { for (const a of A) await C.add({ kind: 'rollFlute', awaitUid: a.uid, rollId: a.rollId, startT, by: f.by, prodDay: s.day, period: s.period, shift: s.day + '/' + s.period, crew: C.crewOf(s.day, s.period), t: now, date: today(), time: hhmm(now) }); }
+    catch (e) { C.toast(t('saveFailed')); return; }
+    st.rfPick = []; st.form = null; await reload(); C.toast(t('saved')); C.render();
+  }
   async function saveRfEnd() { const f = st.form, s = sh(), endT = shiftMs(s.day, s.period, f.endTime); if (endT === null) return errs(['endTime']); await save({ kind: 'rollFluteEnd', fluteUid: f.fluteUid, endT, by: f.by }); }
   async function saveRfCare() { const f = st.form; if (M.CARE_RESULTS.indexOf(f.result) < 0) return errs(['careResult']); await save({ kind: 'rollCare', fluteUid: f.fluteUid, result: f.result, note: String(f.note || '').trim(), by: f.by }); }
   async function saveRcPlan() { const f = st.form; if (!String(f.passage || '').trim()) return errs(['passage']); await save({ kind: 'rcPlan', passage: f.passage, note: String(f.note || '').trim(), by: f.by }); }
@@ -763,7 +782,18 @@ window.MaintUI = function (C) {
         ${fld(t('ordDescr'), area('descr', fo.descr))}${fld(t('comments'), area('comment', fo.comment))}${byF(fo)}${saveBtns('saveorder')}</div>` : st.form ? '' : `<button type="button" class="btn primary" data-mact="new" data-v="consOrder">＋ ${esc(t('newOrder'))}</button>`}
       <div style="overflow-x:auto"><table class="mt-t"><tr><td><b>${esc(t('ordName'))}</b></td><td><b>${esc(t('ordDescr'))}</b></td><td><b>${esc(t('qty'))}</b></td><td><b>${esc(t('glose'))}</b></td><td><b>${esc(t('comments'))}</b></td></tr>
         ${O.map(o => `<tr><td>${esc(o.name)}<div class="mt-sub">${esc(ddmm(o.date))}${o.poNo ? ' · ' + esc(t('poNo')) + ' ' + esc(o.poNo) : ''}</div></td><td>${esc(o.descr || '')}</td><td class="mt-n">${esc(nf(o.qty))}</td><td>${esc(o.glose || '—')}</td><td>${esc(o.comment || '')}<div>${voidBox(o.uid)}</div></td></tr>`).join('') || `<tr><td colspan="5">—</td></tr>`}</table></div>`;
-    return `<section class="card"><h3>${esc(t('invTitle'))}</h3><p class="mt-sub">${esc(t('invAuto'))}</p>${inv}</section><section class="card"><h3>${esc(t('ordersT'))}</h3>${poBox()}${ord}</section>`;
+    return `<section class="card"><h3>${esc(t('invTitle'))}</h3><p class="mt-sub">${esc(t('invAuto'))}</p>${inv}</section><section class="card"><h3>${esc(t('ordersT'))}</h3>${poBox()}${ord}</section>` + poAnalysis();
+  }
+  // Zhax 23-12-2026: análise das compras importadas (últimos 90 dias): gasto por fornecedor e artigos mais comprados
+  function poAnalysis() {
+    const since = Date.now() - 90 * 86400000, O = M.effective(st.entries).filter(e => e.kind === 'consOrder' && (e.t || 0) >= since && typeof e.lineTotal === 'number');
+    if (!O.length) return '';
+    const sum = (key) => { const m = {}; O.forEach(o => { const k = key(o) || '—'; m[k] = m[k] || { kg: 0, n: 0, qty: 0, cur: o.currency || '' }; m[k].kg += o.lineTotal; m[k].n++; m[k].qty += Number(o.qty) || 0; }); return Object.keys(m).map(k => Object.assign({ k }, m[k])).sort((a, b) => b.kg - a.kg); };
+    const money = v => esc(Number(v).toLocaleString(C.lang() === 'pt' ? 'pt-PT' : 'en-GB', { maximumFractionDigits: 0 }));
+    const bySup = sum(o => o.supplier), byItem = sum(o => o.name).slice(0, 10), tot = O.reduce((a, o) => a + o.lineTotal, 0);
+    return `<section class="card"><h3>${esc(t('paTitle'))}</h3><p class="mt-sub">${esc(t('paNote', { n: O.length }))} · <b>${money(tot)} ${esc(O[0].currency || '')}</b></p>
+      <h4>${esc(t('paSup'))}</h4><table class="mt-t">${bySup.map(x => `<tr><td>${esc(x.k)}</td><td class="mt-n">${x.n}</td><td class="mt-n">${money(x.kg)} ${esc(x.cur)}</td><td class="mt-n">${tot ? Math.round(x.kg / tot * 100) : 0} %</td></tr>`).join('')}</table>
+      <h4>${esc(t('paItems'))}</h4><table class="mt-t">${byItem.map(x => `<tr><td>${esc(x.k)}</td><td class="mt-n">${esc(nf(x.qty))}</td><td class="mt-n">${money(x.kg)} ${esc(x.cur)}</td></tr>`).join('')}</table></section>`;
   }
   // Zhax 18-12-2026: importar uma Ordem de Compra (PDF com texto) → uma encomenda por artigo, depois de conferir
   function poBox() {
@@ -774,26 +804,37 @@ window.MaintUI = function (C) {
       return `<div class="mt-box"><p><b>${esc(t('poNo'))}:</b> ${esc(P.poNo || '—')} · ${esc(ddmm(P.date))} · ${esc(P.supplier || '—')}${P.extDoc ? ' · ' + esc(P.extDoc) : ''}</p>
         ${dup ? `<p class="mt-bad">${esc(t('poDup'))}</p>` : ''}${P.warnings.length ? `<p class="mt-sub">${esc(t('poWarn'))}: ${esc(P.warnings.join(', '))}</p>` : ''}
         <div style="overflow-x:auto"><table class="mt-t"><tr><td></td><td><b>${esc(t('poArt'))}</b></td><td><b>${esc(t('ordName'))}</b></td><td><b>${esc(t('qty'))}</b></td><td><b>${esc(t('poDelivery'))}</b></td><td><b>${esc(t('poPrice'))}</b></td><td><b>${esc(t('poTotal'))}</b></td></tr>
-        ${P.lines.map((x, i) => `<tr><td><input type="checkbox" data-mf="sel_${i}" ${f['sel_' + i] !== false ? 'checked' : ''}></td><td>${esc(x.article)}</td><td>${esc(x.description)}${catMatch(x) ? `<div class="mt-sub">✓ ${esc(t('poInCat'))}: ${esc(catMatch(x).name)}</div>` : ''}</td><td class="mt-n">${esc(nf(x.qty))} ${esc(x.unit || '')}</td><td>${esc(ddmm(x.delivery))}</td><td class="mt-n">${money(x.unitPrice)}</td><td class="mt-n">${money(x.total)}</td></tr>`).join('') || `<tr><td colspan="7">—</td></tr>`}</table></div>
-        <p class="mt-sub">${esc(t('poTotalDoc'))}: ${money(P.total)} ${esc(P.currency || '')} · ${esc(t('poNote'))}</p>${byF(f)}${saveBtns('savepo')}</div>`;
+        ${P.lines.map((x, i) => `<tr><td><input type="checkbox" data-mf="sel_${i}" ${f['sel_' + i] !== false ? 'checked' : ''}></td><td>${esc(x.article)}</td><td>${esc(x.description)}${x.dims ? ' · ' + esc(x.dims) : ''}${catMatch(x) ? `<div class="mt-sub">✓ ${esc(t('poInCat'))}: ${esc(catMatch(x).name)}</div>` : `<label class="mt-sub"><input type="checkbox" data-mf="cat_${i}" ${f['cat_' + i] !== false ? 'checked' : ''}> ${esc(t('poToCat'))}</label>`}</td><td class="mt-n">${esc(nf(x.qty))} ${esc(x.unit || '')}</td><td>${esc(ddmm(x.delivery))}</td><td class="mt-n">${money(x.unitPrice)}</td><td class="mt-n">${money(x.total)}</td></tr>`).join('') || `<tr><td colspan="7">—</td></tr>`}</table></div>
+        <p class="mt-sub">${esc(t('poTotalDoc'))}: ${money(P.total)} ${esc(P.currency || '')} · ${esc(t('poNote'))} ${esc(t('poCatNote'))}</p>${byF(f)}${saveBtns('savepo')}</div>`;
     }
-    return st.form ? '' : `<label class="btn">📄 ${esc(t('poImport'))}<input type="file" id="poFile" accept="application/pdf,.pdf" hidden></label><p class="mt-sub">${esc(t('poImportNote'))}</p>`;
+    return st.form ? '' : `<label class="btn">📄 ${esc(t('poImport'))}<input type="file" id="poFile" accept="application/pdf,.pdf,.xlsx,.xls,.csv" hidden></label><p class="mt-sub">${esc(t('poImportNote'))}</p>`;
   }
   const catMatch = x => { const k = v => String(v || '').toLowerCase().replace(/\s+/g, ' ').trim(); return M.consCatalog(st.entries).find(c => k(c.name) === k(x.description)) || null; };
   async function poRead(file) {
     if (!window.POImport) return C.toast(t('poFail'));
     try {
-      const P = window.POImport.parsePO(await window.POImport.readPdf(file));
+      // Zhax 23-12-2026: também Excel (ordem de compra, lista de artigos ou catálogo)
+      const isPdf = /\.pdf$/i.test(file.name || '') || file.type === 'application/pdf';
+      let P;
+      if (isPdf) P = window.POImport.parsePO(await window.POImport.readPdf(file));
+      else { if (!window.XLSX) return C.toast(t('poFail')); const wb = window.XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
+        P = window.POImport.parseSheet(window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' })); }
       if (!P.lines.length) return C.toast(t('poNoLines'));
       st.form = { kind: 'poImport', po: P, by: C.operator ? C.operator() : '' }; C.render();
     } catch (e) { C.toast(t('poFail')); }
   }
   document.addEventListener('change', e => { if (e.target && e.target.id === 'poFile' && e.target.files && e.target.files[0]) { poRead(e.target.files[0]); e.target.value = ''; } });
   async function savePo() {
-    const f = st.form, P = f.po, pick = P.lines.filter((x, i) => f['sel_' + i] !== false && x.qty > 0);
-    if (!pick.length) return errs(['qty']);
+    const f = st.form, P = f.po, sel = P.lines.map((x, i) => Object.assign({ i }, x)).filter(x => f['sel_' + x.i] !== false), pick = sel.filter(x => x.qty > 0);
+    const toCat = sel.filter(x => !catMatch(x) && f['cat_' + x.i] !== false);
+    if (!pick.length && !toCat.length) return errs(['qty']);
     const s = sh(), now = Date.now();
+    const unitOf = u => { const k = String(u || '').toLowerCase().replace(/[^a-z]/g, ''); return M.UNITS.indexOf(k) >= 0 ? k : ({ und: 'un', unid: 'un', uni: 'un', pc: 'un', pcs: 'un', lt: 'l', ltr: 'l', mt: 'm', cxs: 'cx', pares: 'par' }[k] || 'un'); };
     try {
+      for (const x of toCat) await C.add({ prodDay: s.day, period: s.period, shift: s.day + '/' + s.period, crew: C.crewOf(s.day, s.period), t: now, date: today(), time: hhmm(now),
+        kind: 'consItem', itemId: 'ci-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: x.description, dims: x.dims || '', descr: [x.article, P.supplier].filter(Boolean).join(' · '),
+        unit: unitOf(x.unit), required: null, source: P.source || 'pdf', by: f.by });
+      if (toCat.length) await reload();
       for (const x of pick) {
         const c = catMatch(x);
         await C.add({ prodDay: s.day, period: s.period, shift: s.day + '/' + s.period, crew: C.crewOf(s.day, s.period), t: now, date: today(), time: hhmm(now),
@@ -803,7 +844,7 @@ window.MaintUI = function (C) {
       }
     } catch (e) { C.toast(t('saveFailed')); return; }
     if (f.by) C.setOperator(f.by);
-    st.form = null; await reload(); C.toast(t('poSaved', { n: pick.length })); C.render();
+    st.form = null; await reload(); C.toast(t('poSaved', { n: pick.length }) + (toCat.length ? ' · ' + t('poCatSaved', { n: toCat.length }) : '')); C.render();
   }
   async function saveMove() {
     const f = st.form, q = M.num(f.qty), d = q === null || isNaN(q) ? null : (f.dir === '-' ? -Math.abs(q) : Math.abs(q));
@@ -907,7 +948,7 @@ window.MaintUI = function (C) {
     } catch (e) { C.toast(t('saveFailed')); return; }
     await save({ kind: 'shift', tasks, notes: f.notes.trim(), by: f.by.trim() }, jobs.length ? t('saved') + ' ' + t('pmJobsPlanned', { n: jobs.length }) : null);
   }
-  const SAVE = { savemove: saveMove, saveorder: saveOrder, savepo: savePo, savesecin: saveSecIn, savesecout: saveSecOut, saverfawait: saveRfAwait, saverfstart: saveRfStart, saverfend: saveRfEnd, saverfcare: saveRfCare,
+  const SAVE = { savemove: saveMove, saveorder: saveOrder, savepo: savePo, savesecin: saveSecIn, saverfmany: saveRfMany, savesecout: saveSecOut, saverfawait: saveRfAwait, saverfstart: saveRfStart, saverfend: saveRfEnd, saverfcare: saveRfCare,
     savercplan: saveRcPlan, savercwork: saveRcWork, savercdone: saveRcDone, saveshift: saveShift, saveitem: saveItem,
     savestop: saveStop, savework: saveWork, savepm: savePm, savepmup: savePmUp, saverchk: saveRollCheck, saverchg: saveRollChange, savecons: saveCons,
     savebrush: saveBrush, savemeas: saveMeasure, saverset: saveRollSet, savenote: saveNote, savepmdone: savePmDone };
@@ -920,9 +961,12 @@ window.MaintUI = function (C) {
     if (a === 'secin') { newForm('secLogin', v); keep(); return; }
     if (a === 'secout') { newForm('secLogout', v); keep(); return; }
     if (a === 'secpick' && st.form && st.form.kind === 'secLogin') { const L = st.form[v], i = L.indexOf(uid); if (el.checked && i < 0) L.push(uid); if (!el.checked && i >= 0) L.splice(i, 1); return; }
-    if (a === 'bdadd' && st.form && st.form.bds) { st.form.bds.push({ mill: '', description: '', consumables: '', techs: '', eta: '' }); keep(); return; }
+    if (a === 'bdadd' && st.form && st.form.bds) { st.form.bds.push({ mill: '', machine: '', kind: '', description: '', consumables: '', eta: '' }); keep(); return; }
     if (a === 'bdrm' && st.form && st.form.bds) { st.form.bds.splice(Number(v), 1); keep(); return; }
     if (a === 'rfstart') { newForm('rollFlute', uid); keep(); return; }
+    if (a === 'rfpick') { st.rfPick = st.rfPick || []; const i = st.rfPick.indexOf(uid); if (el.checked && i < 0) st.rfPick.push(uid); if (!el.checked && i >= 0) st.rfPick.splice(i, 1); keep(); return; }
+    if (a === 'rfmany') { if (!(st.rfPick || []).length) return C.toast(t('rfPickNone')); st.form = { kind: 'rollFluteMany', uids: st.rfPick.slice(), startTime: hhmm(Date.now()), by: C.operator ? C.operator() || '' : '' }; keep(); return; }
+    if (a === 'rrsend') { newForm('rollAwait'); st.form.rollId = v; const P = (C.passages() || []).find(p => p.lineId + ' ' + p.name === uid); st.form.passage = P ? uid : ''; keep(); return; }
     if (a === 'rfend') { newForm('rollFluteEnd', uid); keep(); return; }
     if (a === 'rfcare') { newForm('rollCare', uid); keep(); return; }
     if (a === 'rcstart') { newForm('rcWork', uid); keep(); return; }
