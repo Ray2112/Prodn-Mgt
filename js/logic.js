@@ -457,7 +457,7 @@
     if (!o || typeof o !== 'object' || o.app !== 'mill-qc' || typeof o.format !== 'number') return false;
     if (!Array.isArray(o.samples) || !Array.isArray(o.holds)) return false;
     const okS = o.samples.every(s => s && typeof s.t === 'number' && typeof s.lineId === 'string' &&
-      typeof s.productId === 'string' && DECISIONS.indexOf(s.decision) >= 0 && (s.crew === undefined || CREWS.indexOf(s.crew) >= 0));
+      typeof s.productId === 'string' && DECISIONS.indexOf(s.decision) >= 0 && (s.crew == null || CREWS.indexOf(s.crew) >= 0));
     const okH = o.holds.every(h => h && typeof h.lineId === 'string' && ['open', 'action', 'closed'].indexOf(h.status) >= 0);
     return okS && okH;
   }

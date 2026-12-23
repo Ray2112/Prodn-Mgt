@@ -42,5 +42,12 @@ const h = b => crypto.createHash('sha256').update(b).digest();
     { monitor: [{ seq: 1, uid: 'old' }], events: [{ seq: 9, uid: 'e' }], settings: [{ key: 'main', value: { deviceId: 'velho', silos: ['S01'] } }, { key: 'archive', value: { week: 'W' } }] }, { stores: ['monitor', 'events'], settings: 'settings', keyOf: () => 'seq' });
   assert.deepStrictEqual(R.monitor.map(r => r.seq + r.uid), ['1old', '2loc']); assert.strictEqual(R.events.length, 1);
   assert.deepStrictEqual(R.settings[0].value, { deviceId: 'novo', silos: ['S01'], rolePins: { chief: 'p' } }); assert.strictEqual(R.settings.length, 2);
+  // 23-12-2026: a cópia tem de ser aceite com todos os tipos de registo que a app grava (a lista fixa recusava a reposição)
+  const L = require('../js/logic.js'), P = require('../js/prod.js'), maintK = require('../js/maint.js').KINDS, fsscK = require('../js/fssc.js').KINDS;
+  const ks = (l, x) => l.map((k, i) => ({ uid: x + i, kind: k }));
+  const bk = { maint: ks(maintK, 'm'), fssc: ks(fsscK.concat('cleanCount'), 'f'), shiftLog: ks(['login', 'logout', 'issue', 'activity', 'void', 'maizeQc', 'runState', 'procMaint', 'warnClear', 'safety', 'binHold'], 'l'),
+    binEvents: ['FILL', 'EMPTY', 'SET', 'VOID', 'OUT'].map((k, i) => ({ uid: 'b' + i, binId: 'B01', type: k })) };
+  assert.ok(P.validProdBackup(bk)); assert.ok(!P.validProdBackup({ shiftLog: [{ uid: 'x', kind: '<img>' }] })); assert.ok(!P.validProdBackup({ maint: [{ uid: 'x' }] }));
+  assert.ok(L.validBackup({ app: 'mill-qc', format: 4, holds: [], samples: [{ t: 1, lineId: 'C', productId: 'fuba2', decision: 'accept', crew: null }] }));
   console.log('OK — cópia semanal, limpeza e reposição');
 })().catch(e => { console.error(e); process.exit(1); });
