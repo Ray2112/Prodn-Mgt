@@ -85,6 +85,31 @@
     return items;
   }
 
-  const api = { parsePO, readPdf, lines, num };
+  // Zhax 23-12-2026: folha de Excel (ordem de compra, lista de artigos ou catálogo) → as mesmas linhas que o PDF.
+  // rows = matriz (sheet_to_json header:1). Procura a linha de cabeçalho com «descrição» (ou «artigo»/«material») e lê as colunas pelo nome.
+  function parseSheet(rows) {
+    const R = (rows || []).map(r => (r || []).map(c => c === null || c === undefined ? '' : c));
+    const out = { poNo: '', date: '', supplier: '', extDoc: '', currency: '', total: null, lines: [], warnings: [], source: 'xlsx' };
+    const n2 = v => typeof v === 'number' ? v : num(v);
+    const hi = R.findIndex(r => r.some(c => /^(descri|designa|material|nome)/.test(fold(c))));
+    if (hi < 0) { out.warnings.push('noTable'); return out; }
+    const H = R[hi].map(fold), col = re => H.findIndex(h => re.test(h));
+    const X = { art: col(/^(artigo|codigo|cod\.?|ref)/), desc: col(/^(descri|designa|material|nome)/), qty: col(/^(qtd|quant)/), un: col(/^(un\.?|unid)/),
+      dims: col(/^(dimens|medida)/), pu: col(/^(pr\.? ?unit|preco unit|preco$|valor unit)/), tot: col(/^(total|valor total|valor liq)/), sup: col(/^fornec/) };
+    R.slice(0, hi).forEach(r => { const t = r.map(String).join(' '); const m = /ordem de compra\s*([A-Za-z0-9./\-]+)/i.exec(t); if (m && !out.poNo) out.poNo = m[1]; });
+    for (let j = hi + 1; j < R.length; j++) {
+      const r = R[j], g = i => i >= 0 ? String(r[i]).trim() : '';
+      const description = g(X.desc);
+      if (!description) continue;
+      if (/^total/.test(fold(description))) { out.total = n2(r[X.tot >= 0 ? X.tot : r.length - 1]); break; }
+      const qty = X.qty >= 0 ? n2(r[X.qty]) : null;
+      out.lines.push({ article: g(X.art), description, qty, unit: g(X.un), dims: g(X.dims), unitPrice: X.pu >= 0 ? n2(r[X.pu]) : null, total: X.tot >= 0 ? n2(r[X.tot]) : null,
+        delivery: '', refs: [], costCentre: '', supplier: g(X.sup) });
+    }
+    if (!out.supplier) { const s = out.lines.map(l => l.supplier).filter(Boolean); if (s.length) out.supplier = s[0]; }
+    return out;
+  }
+
+  const api = { parsePO, parseSheet, readPdf, lines, num };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.POImport = api;
 })(typeof window !== 'undefined' ? window : globalThis);

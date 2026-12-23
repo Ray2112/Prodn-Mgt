@@ -28,3 +28,11 @@ assert.deepStrictEqual([r.lines[1].article, r.lines[1].qty, r.lines[1].unit, r.l
 assert.deepStrictEqual(r.warnings, []);
 assert.deepStrictEqual(P.parsePO([I('nada', 1, 1)]).warnings, ['noTable']);
 console.log('po-import: ok');
+
+{ // Zhax 23-12-2026: folha de Excel → linhas (dados sintéticos)
+  const P = require('../js/po-import.js');
+  const r = P.parseSheet([['Lista'], ['Código', 'Descrição', 'Dimensões', 'Qtd', 'Un.', 'Preço unit.', 'Total'], ['A1', 'Rolamento 6205', '25x52', 4, 'un', '1.200,50', 4802], ['', 'Correia B60', '', '', 'un', '', ''], ['', 'Total', '', '', '', '', 4802]]);
+  require('assert').deepStrictEqual(r.lines.map(l => [l.article, l.description, l.dims, l.qty, l.unitPrice]), [['A1', 'Rolamento 6205', '25x52', 4, 1200.5], ['', 'Correia B60', '', null, null]]);
+  require('assert').strictEqual(r.total, 4802);
+  console.log('Excel de compras (23-12-2026): OK');
+}

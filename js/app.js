@@ -1479,7 +1479,7 @@
   // ---------- arranque ----------
   async function start() {
     PU = window.ProdUI({ S, t, esc, DB, L, render, toast, checkPin: checkIn('prod'), pinMsg, who: whoIn('prod'), pinFld, fmtDT, fmtTime, fmtNum, localInput, products, product, prodName, prodCombo, comboOpts, splitCombo,
-      lineName, lineStatus, anyLabel, decLabel, decCls, waLink, plan: () => S.plan });
+      lineName, lineStatus, anyLabel, decLabel, decCls, waLink, plan: () => S.plan, maintEntries: () => (MU ? MU.entries() : []), fsscEntries: () => (FU ? FU.entries() : []) });
     // Manutenção: registos na loja 'maint'; passagens de rolos = dados mestre js/roll-passages.js (tabelas de estriagem C e D)
     const crewOf = (day, period) => L.crewOfTime(L.prodDayRange(day)[0] + (period === 'N' ? 12 : 0) * 3600000 + 60000);
     const mUid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
