@@ -199,7 +199,7 @@
       : `<label class="fld req">${esc(t('hmRole'))}<select id="hm_grp"><option value="">—</option>${Object.keys(ROLE_GROUPS).map(g => `<option value="${g}">${esc(t('hmg_' + g))}</option>`).join('')}</select></label>
         ${pinFld('hm_pin')}<button class="btn primary big" id="hmLogin">${esc(t('hmLogin'))}</button>
         ${noPins() ? `<p class="sub">${esc(t('setPinFirst'))}</p>` : ''}`;
-    return `<section class="card"><h2>${esc(t('nav_home'))}</h2>
+    return PU.restoreCard() + `<section class="card"><h2>${esc(t('nav_home'))}</h2>
       <label class="fld">${esc(t('language'))}<select id="langSel"><option value="pt" ${S.lang === 'pt' ? 'selected' : ''}>Português</option><option value="en" ${S.lang === 'en' ? 'selected' : ''}>English</option></select></label></section>
       <section class="card"><h3>${esc(t('hmSession'))}</h3>${sess}<p class="sub">${esc(t('hmNote'))}</p></section>
       ${dashCard()}${PU.weekCard()}`;
@@ -918,7 +918,7 @@
     const cat = S.recCat || '';
     const counts = {}; all.forEach(x => { counts[x.cat] = (counts[x.cat] || 0) + 1; });
     const list = all.filter(x => !cat || x.cat === cat).slice().reverse();
-    return `<section class="card"><h2>${esc(t('nav_records'))}</h2>
+    return `<section class="card"><h2>${esc(t('nav_records'))}</h2>${PU.goneNote(day)}
       <div class="grid2"><label class="fld">${esc(t('prodDay'))}<input type="date" id="recDay" value="${esc(day)}"></label>
       <label class="fld">${esc(t('line'))}<select id="recLine"><option value="">${esc(t('all'))}</option>${S.cfg.lines.map(l => `<option value="${esc(l.id)}" ${S.recLine === l.id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label></div>
       
@@ -976,7 +976,7 @@
     const r = L.shiftReport(L.dayReport(day, S.samples, S.holds, S.cfg), S.repShift);   // v2.10.0: dia inteiro ou um turno
     const gen = S.reports.filter(x => x.day === day);
     const bk = window.DayBook.summary(bookData(), [r.start, r.end]); if (S.repShift) bk.prod = bk.prod.filter(p => p.period === S.repShift);   // v2.9.0: produção, grão, produtos, paragens, segurança, actividades
-    return `<section class="card"><h2>${esc(t('nav_report'))} · ${esc(t('rt_' + repType()))}</h2>
+    return `<section class="card"><h2>${esc(t('nav_report'))} · ${esc(t('rt_' + repType()))}</h2>${PU.goneNote(day)}
       <div class="grid2"><label class="fld">${esc(t('prodDay'))}<input type="date" id="repDay" value="${esc(day)}"></label>
         <label class="fld">${esc(t('shift'))}<select id="repShift"><option value="">${esc(t('wholeDay'))}</option><option value="D" ${S.repShift === 'D' ? 'selected' : ''}>${esc(t('shift_D'))} 07–19</option><option value="N" ${S.repShift === 'N' ? 'selected' : ''}>${esc(t('shift_N'))} 19–07</option></select></label></div>
       <p class="sub">${esc(t('periodFromTo', { a: fmtDT(r.start), b: fmtDT(r.end) }))}</p>
@@ -1478,8 +1478,8 @@
 
   // ---------- arranque ----------
   async function start() {
-    PU = window.ProdUI({ S, t, esc, DB, L, render, toast, checkPin: checkIn('prod'), pinMsg, who: whoIn('prod'), pinFld, fmtDT, fmtTime, fmtNum, localInput, products, product, prodName, prodCombo, comboOpts, splitCombo,
-      lineName, lineStatus, anyLabel, decLabel, decCls, waLink, plan: () => S.plan });
+    PU = window.ProdUI({ S, t, esc, DB, L, render, toast, reloadAll: load, checkPin: checkIn('prod'), pinMsg, who: whoIn('prod'), pinFld, fmtDT, fmtTime, fmtNum, localInput, products, product, prodName, prodCombo, comboOpts, splitCombo,
+      lineName, lineStatus, anyLabel, decLabel, decCls, waLink, plan: () => S.plan, maintEntries: () => (MU ? MU.entries() : []), fsscEntries: () => (FU ? FU.entries() : []) });
     // Manutenção: registos na loja 'maint'; passagens de rolos = dados mestre js/roll-passages.js (tabelas de estriagem C e D)
     const crewOf = (day, period) => L.crewOfTime(L.prodDayRange(day)[0] + (period === 'N' ? 12 : 0) * 3600000 + 60000);
     const mUid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
@@ -1500,13 +1500,15 @@
     if (window.Drafts) { window.Drafts.init({ roots: ['#main'], view: () => S.view, render, cancelText: () => t('cancel'), skip: RO_ALLOW });
       DB.onWrite(stores => { if ([].concat(stores).some(x => x !== 'config')) window.Drafts.written(); }); }
     S.rollHours = readRollHours(); S.plan = readPlan();
-    await load(); render();
+    await load(); await PU.initArchive(); render();
     refreshRollHours().then(ok => { if (ok) render(); });
     refreshPlan().then(ok => { if (ok) render(); });
     setInterval(() => refreshPlan(), 3600000);
     setInterval(() => refreshRollHours().then(ok => { if (ok && S.view === 'maint') render(); }), 3600000);
     setInterval(() => { const c = $('#clock'); if (c) c.textContent = fmtTime(Date.now()); }, 15000);
     setInterval(checkOverdue, 60000);
+    // Pede ao browser que não apague os dados desta app (registos e ligação ao Dropbox) quando faltar espaço
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   // Horas de marcha das linhas para os rolos: roll-hours.json que o pipeline põe em /Apps/Mill-CD/ (coluna "Hours Run" do OEE).
@@ -1541,7 +1543,7 @@
     const res = [];
     const step = async (k, fn) => { try { const r = await fn(); res.push((r === false ? '– ' : '✓ ') + t(k)); } catch (e) { res.push('✗ ' + t(k)); } };
     let tok = null; try { tok = await PU.dropboxToken(); } catch (e) { tok = null; }
-    if (!tok) { res.push('✗ ' + t('updOff')); } else {
+    if (!tok) { res.push('✗ ' + t(PU.dropboxLinked() ? 'updNoNet' : 'updOff')); } else {
       await step('updSend', () => PU.syncDays ? PU.syncDays(false) : null);
       await step('updPlan', () => refreshPlan());
     await step('updRolls', () => refreshRollHours());

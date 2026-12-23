@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.37.0';
+  const VERSION = '2.38.0';
   const DECISIONS = ['record', 'accept', 'warn', 'reject'];   // ordem de gravidade
   const RANK = { record: 0, accept: 1, warn: 2, reject: 3 };
   const CREWS = ['A', 'B', 'C', 'D'];
@@ -457,7 +457,7 @@
     if (!o || typeof o !== 'object' || o.app !== 'mill-qc' || typeof o.format !== 'number') return false;
     if (!Array.isArray(o.samples) || !Array.isArray(o.holds)) return false;
     const okS = o.samples.every(s => s && typeof s.t === 'number' && typeof s.lineId === 'string' &&
-      typeof s.productId === 'string' && DECISIONS.indexOf(s.decision) >= 0 && (s.crew === undefined || CREWS.indexOf(s.crew) >= 0));
+      typeof s.productId === 'string' && DECISIONS.indexOf(s.decision) >= 0 && (s.crew == null || CREWS.indexOf(s.crew) >= 0));
     const okH = o.holds.every(h => h && typeof h.lineId === 'string' && ['open', 'action', 'closed'].indexOf(h.status) >= 0);
     return okS && okH;
   }

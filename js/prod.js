@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '2.37.0';
+  const VERSION = '2.38.0';
   const COLOURS = ['Amarelo', 'Branco'];
   const MZ_TYPES = ['Branco', 'Amarelo', 'Mistura'];   // v2.18.0 (Zhax, 26-11-2026): tipo nas bins D/M e C/M — branco, amarelo, mistura
   const SILO_GRADES = ['G1', 'G2', 'OFF', 'PRI'];          // designações da app de Silos (REJ nunca vai a moagem)
@@ -1448,16 +1448,16 @@
     const okArr = k => o[k] === undefined || Array.isArray(o[k]);
     if (!['jobs', 'binEvents', 'shiftLog', 'siloSnapshots', 'prodChanges', 'grainMoves', 'shiftReadings', 'maint', 'fssc', 'binStock'].every(okArr)) return false;
     if (!(o.binStock || []).every(s => s && typeof s.uid === 'string' && s.kind === 'stock' && s.levels && typeof s.levels === 'object')) return false;
-    if (!(o.fssc || []).every(m => m && typeof m.uid === 'string' && ['doc', 'grade', 'actionDone', 'close', 'reopen', 'complaint', 'complaintUpd', 'void'].indexOf(m.kind) >= 0)) return false;   // = Fssc.KINDS
-    const MAINT_KINDS = ['shift', 'stop', 'work', 'pmJob', 'pmUpdate', 'rollCheck', 'rollChange', 'rollMeasure', 'brushCheck', 'rollConfig', 'sensorAck', 'consumable', 'note', 'void'];   // = Maint.KINDS (js/maint.js)
-    if (!(o.maint || []).every(m => m && typeof m.uid === 'string' && MAINT_KINDS.indexOf(m.kind) >= 0)) return false;
+    if (!(o.fssc || []).every(m => m && typeof m.uid === 'string' && /^[A-Za-z]{1,40}$/.test(m.kind || ''))) return false;
+    // 23-12-2026: qualquer tipo de registo (só letras) é aceite; a lista fixa recusava cópias verdadeiras com tipos criados depois (login, formação, consumíveis…)
+    if (!(o.maint || []).every(m => m && typeof m.uid === 'string' && /^[A-Za-z]{1,40}$/.test(m.kind || ''))) return false;
     const okSr = (o.shiftReadings || []).every(r => r && typeof r.uid === 'string' && SR_KINDS.indexOf(r.srKind) >= 0 && SR_POINTS.indexOf(r.point) >= 0 && isNum(r.valueKg));
     if (!okSr) return false;
     const okMoves = (o.grainMoves || []).every(m => m && typeof m.uid === 'string' && typeof m.binId === 'string' && ['TRANSFER', 'EMPTY'].indexOf(m.type) >= 0);
     if (!okMoves) return false;
     const okJobs = (o.jobs || []).every(j => j && typeof j.uid === 'string' && JOB_STATUS.indexOf(j.status) >= 0 && typeof j.lineId === 'string');
-    const okBin = (o.binEvents || []).every(e => e && typeof e.uid === 'string' && typeof e.binId === 'string' && ['FILL', 'EMPTY', 'SET', 'VOID'].indexOf(e.type) >= 0);
-    const okLog = (o.shiftLog || []).every(e => e && typeof e.uid === 'string' && ['issue', 'activity', 'void'].indexOf(e.kind) >= 0);
+    const okBin = (o.binEvents || []).every(e => e && typeof e.uid === 'string' && typeof e.binId === 'string' && ['FILL', 'EMPTY', 'SET', 'VOID', 'OUT'].indexOf(e.type) >= 0);
+    const okLog = (o.shiftLog || []).every(e => e && typeof e.uid === 'string' && /^[A-Za-z]{1,40}$/.test(e.kind || ''));
     return okJobs && okBin && okLog;
   }
 

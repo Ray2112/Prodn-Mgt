@@ -95,6 +95,23 @@ window.ProdUI = function (C) {
   const dbSess = () => { try { return JSON.parse(localStorage.getItem(DB_SESS_KEY) || 'null'); } catch (e) { return null; } };
   function dbSave(s) { try { localStorage.setItem(DB_SESS_KEY, JSON.stringify(s)); } catch (e) { console.warn('dropbox save', e); } }
   const dbRedirect = () => location.origin + location.pathname.replace(/index\.html$/i, '');   // v2.3.3: igual seja aberta em ./ ou ./index.html
+  // Zhax 23-12-2026: uma só ligação por telemóvel. «Ligar ao Dropbox» trata do envio e da leitura dos silos, uma a seguir à outra;
+  // depois de ligado não há nada a fazer todos os dias.
+  const DX_CHAIN = 'mill-qc.dxChain';
+  const dbLinked = () => !!(dbAuth() && dbAuth().linked(dbSess()));
+  const srLinked = () => !!(dbAuth() && dbAuth().linked(srSess()));
+  const srWanted = () => !!(dbCfg() && dbCfg().siloReadAppKey);
+  const allLinked = () => dbLinked() && (srLinked() || !srWanted());
+  async function dxNext() {
+    const go = !dbLinked() ? dropboxSignIn : srWanted() && !srLinked() ? siloSignIn : null;
+    try { if (go) sessionStorage.setItem(DX_CHAIN, '1'); else sessionStorage.removeItem(DX_CHAIN); } catch (e) { /* só uma ligação de cada vez */ }
+    if (go) return go();
+  }
+  // Depois do retorno do Dropbox: segue para a ligação que falta, ou pára se esta falhou ou foi cancelada
+  function dxAfter(ok) {
+    let on = false; try { on = sessionStorage.getItem(DX_CHAIN) === '1'; sessionStorage.removeItem(DX_CHAIN); } catch (e) { /* */ }
+    if (on && ok) dxNext();
+  }
   async function dropboxSignIn() {
     const A = dbAuth(), c = dbCfg();
     if (!A || !c) return C.toast(t('dx_nomodule'));
@@ -109,7 +126,7 @@ window.ProdUI = function (C) {
     const A = dbAuth(), c = dbCfg();
     const p = new URLSearchParams(location.search);
     if (!A || !c || !p.get('code') && !p.get('error')) return;
-    if (await siloReturn(p)) return;   // v2.8.0: retorno da ligação de leitura dos silos
+    if (await siloReturn(p)) { dxAfter(srLinked()); return; }   // v2.8.0: retorno da ligação de leitura dos silos
     let st = null;
     try { st = JSON.parse(sessionStorage.getItem(DB_STATE_KEY) || 'null'); } catch (e) { st = null; }
     sessionStorage.removeItem(DB_STATE_KEY);
@@ -122,11 +139,12 @@ window.ProdUI = function (C) {
       const json = await r.json().catch(() => null);
       if (!r.ok) return C.toast(t('dx_refused', { s: r.status }));
       dbSave(A.parseTokenResponse(json, Date.now()));
-      C.toast(t('dx_connected'));
+      C.toast(t('dx_connected')); scheduleDaySync(); dxAfter(true);
     } catch (e) { C.toast(t('dx_network')); console.warn('dropbox token', e); }
   }
   // ---- v2.8.0: leitura do stock dos silos da Grain-Mgt (Mill-App-Read, só leitura) ----
   const SR_SESS_KEY = 'mill-qc.siloRead', SR_STATE_KEY = 'mill-qc.siloReadState.v1', AUTO_SILO_KEY = 'mill-qc.autoSilo.v1';
+  const srSave = s => { try { localStorage.setItem(SR_SESS_KEY, JSON.stringify(s)); } catch (e) { console.warn('silo read save', e); } };
   const srSess = () => { try { return JSON.parse(localStorage.getItem(SR_SESS_KEY) || 'null'); } catch (e) { return null; } };
   async function siloSignIn() {
     const A = dbAuth(), c = dbCfg();
@@ -150,28 +168,34 @@ window.ProdUI = function (C) {
       const r = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body });
       const json = await r.json().catch(() => null);
       if (!r.ok) { C.toast(t('srdRefused', { s: r.status })); return true; }
-      localStorage.setItem(SR_SESS_KEY, JSON.stringify(A.parseTokenResponse(json, Date.now())));
+      srSave(A.parseTokenResponse(json, Date.now()));
       C.toast(t('srdConnected')); refreshSilos().then(ok => { if (ok) C.render(); });
     } catch (e) { C.toast(t('srdNetwork')); }
     return true;
   }
   async function siloToken() {
     const A = dbAuth(), c = dbCfg(), sess = srSess();
-    if (!A || !c || !sess || !sess.refreshToken) return null;
+    if (!A || !c || !A.linked(sess)) return null;
     if (A.isUsable(sess, Date.now())) return sess.accessToken;
     const req = A.buildRefreshRequest({ appKey: c.siloReadAppKey, refreshToken: sess.refreshToken });
     const r = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body });
-    if (!r.ok) throw new Error('renovação recusada (' + r.status + ')');
-    const next = Object.assign({}, sess, A.parseTokenResponse(await r.json(), Date.now()));
+    const json = await r.json().catch(() => null);
+    if (!r.ok) {
+      if (A.isRefused(r.status, json)) srSave(Object.assign({}, sess, { refused: true }));
+      throw new Error('renovação recusada (' + r.status + ')');
+    }
+    const next = Object.assign({}, sess, A.parseTokenResponse(json, Date.now()));
     if (!next.refreshToken) next.refreshToken = sess.refreshToken;
-    localStorage.setItem(SR_SESS_KEY, JSON.stringify(next));
+    srSave(next);
     return next.accessToken;
   }
   function useSilosStatus(o, fetchedAt) {
     S.autoSilo = { snap: P.parseSilosStatus(o, fetchedAt), moves: P.grainMgtMoves(o, S.cfgP, P.autoFeedFromMs()), fetchedAt, exportedAt: o.exportedAt };
     combineMoves();
   }
-  async function refreshSilos() {
+  let siloTried = false;
+  async function refreshSilos() { try { return await readSilos(); } finally { siloTried = true; } }
+  async function readSilos() {
     S.autoSiloErr = null;
     try {
       const tok = await siloToken();
@@ -192,28 +216,35 @@ window.ProdUI = function (C) {
   // Aviso na página inicial: depois da passagem, sem ligação de leitura ou leitura com mais de 2 h
   function siloFeedIssue() {
     if (!feedAuto() || !dbCfg() || !dbCfg().siloReadAppKey) return null;
-    if (!srSess()) return t('srdOff');
+    if (!srLinked()) return t('srdOff');
+    if (!siloTried) return null;   // ao abrir ou voltar à app, a leitura automática corre primeiro
     const a = S.autoSilo && S.autoSilo.fetchedAt ? S.autoSilo.fetchedAt : null;   // a cópia reflecte o estado actual quando é lida
     if (!a || now() - a > 2 * 3600000) return t('srdOld', { h: a ? C.fmtDT(a) : '—' });
     return null;
   }
-  function dropboxSignOut() { try { localStorage.removeItem(DB_SESS_KEY); } catch (e) { /* ignorar */ } C.toast(t('dx_signedout')); }
+  function dropboxSignOut() { try { localStorage.removeItem(DB_SESS_KEY); localStorage.removeItem(SR_SESS_KEY); } catch (e) { /* ignorar */ } C.toast(t('dx_signedout')); }
   // Devolve um access token válido, renovando se preciso. null se não houver sessão.
   async function dropboxToken() {
     const A = dbAuth(), c = dbCfg(), sess = dbSess();
-    if (!A || !c || !sess || !sess.refreshToken) return null;
+    if (!A || !c || !A.linked(sess)) return null;
     if (A.isUsable(sess, Date.now())) return sess.accessToken;
     const req = A.buildRefreshRequest({ appKey: c.appKey, refreshToken: sess.refreshToken });
     const r = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body });
-    if (!r.ok) throw new Error('renovação recusada (' + r.status + ')');
-    const next = Object.assign({}, sess, A.parseTokenResponse(await r.json(), Date.now()));
+    const json = await r.json().catch(() => null);
+    if (!r.ok) {
+      if (A.isRefused(r.status, json)) dbSave(Object.assign({}, sess, { refused: true }));
+      throw new Error('renovação recusada (' + r.status + ')');
+    }
+    const next = Object.assign({}, sess, A.parseTokenResponse(json, Date.now()));
     if (!next.refreshToken) next.refreshToken = sess.refreshToken;
     dbSave(next);
     return next.accessToken;
   }
   // Envio do bins-status (após cada gravação). Sem sessão, não envia; falhas só ficam no console.
   async function sendBinsStatus(out) {
-    if (!window.DropboxUpload || !dbCfg() || !dbSess()) return;
+    if (!window.DropboxUpload || !dbCfg() || !dbLinked()) return;
+    // telemóvel sem nenhum registo de produção (novo ou com os dados apagados): não apaga os saldos enviados por outro
+    if (!(S.jobs || []).length && !(S.moves || []).length && !(S.stocks || []).length) return;
     try {
       const tok = await dropboxToken();
       if (!tok) return;
@@ -229,16 +260,61 @@ window.ProdUI = function (C) {
   const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('localStorage', e); } };
   const dayStatus = () => lsGet(DAY_STATUS_KEY, {});
-  let dayTimer = null, daySyncing = false, dayAgain = false;
+  let dayTimer = null, daySyncing = false, dayAgain = false, dayTried = false;   // dayTried: já houve uma tentativa desde que a app abriu
   function scheduleDaySync() {
-    if (!window.DayRecords || !dbCfg() || !dbSess()) return;
+    if (!window.DayRecords || !dbCfg() || !dbLinked()) return;
     clearTimeout(dayTimer);
     dayTimer = setTimeout(syncDays, dbCfg().recordsDebounceMs || 5000);
   }
+  // Zhax 23-12-2026: cópia semanal, protecção e limpeza (js/archive.js)
+  const DAY_MERGED_KEY = 'mill-qc.dayMerged.v1';
+  let arc = null;
+  function archive() {
+    const R = window.DayRecords;
+    if (arc || !window.Archive || !R || !S.deviceId) return arc;
+    arc = window.Archive.make({ app: 'mill-qc', tag: 'FMO_MillQC', stores: R.STORES, stockStores: ['jobs', 'binEvents', 'binStock', 'grainMoves'], settings: 'config',
+      keyOf: s => R.QC_STORES.indexOf(s) >= 0 ? 'id' : 'uid', version: P.VERSION, deviceId: () => S.deviceId,
+      stateGet: () => DB.getConfig('archive'), stateSet: v => DB.setConfig('archive', v), exportAll: DB.exportAll, clear: DB.clearCopied,
+      restore: async d => { const pins = S.rolePins; await DB.importAll(d); if (pins) await DB.setConfig('rolePins', pins); },
+      valid: d => L.validBackup(d) && P.validProdBackup(d), today: () => L.prodDay(Date.now()), dayOf: (s, r) => R.dayOf(s, r, L.prodDay),
+      openWarnings: list => L.openQcWarnings(list, null, NaN), onChange: () => homeFresh(), onCleared: () => C.reloadAll(), read: async p => readOwn(await dropboxToken(), p) });
+    return arc;
+  }
+  async function readOwn(tok, path) {
+    const r = await fetch('https://content.dropboxapi.com/2/files/download', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Dropbox-API-Arg': JSON.stringify({ path }) } });
+    if (r.status === 409) return null;
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+  // Primeiro envio de um dia por este telemóvel, ou dia cujas leituras já saíram da app: junta-se ao que está no Dropbox, nunca o substitui
+  async function joinDay(arch, tok, file, path, day, sent) {
+    const merged = lsGet(DAY_MERGED_KEY, {}), R = window.DayRecords;
+    if (!file.manifest.total || !window.Archive || (sent[path] && !merged[path] && !(arch && arch.needsMerge(day)))) return { file };
+    const remote = await readOwn(tok, path), m = window.Archive.mergeDay(file, remote, R.STORES, (s, r) => String(R.QC_STORES.indexOf(s) >= 0 ? r.id : r.uid), R.hashOf);
+    if (m.extra) { merged[path] = 1; lsSet(DAY_MERGED_KEY, merged); }
+    return { file: m.file, same: !!(remote && remote.manifest && remote.manifest.contentHash === m.file.manifest.contentHash), remoteAt: remote ? Date.parse(remote.generatedAt) : 0 };
+  }
+  // Telemóvel sem dados e com uma cópia no Dropbox: oferece trazê-la de volta (página inicial)
+  function restoreCard() {
+    const o = arc && arc.offer(); if (!o) return '';
+    return `<section class="card warnbox"><h3>${esc(t('ar_title'))}</h3><p>${esc(t('ar_text', { d: C.fmtDT(Date.parse(o.at)), n: o.records }))}</p>
+      <button class="btn primary big" data-pact="arrestore">${esc(t('ar_restore'))}</button><button class="btn ghost" data-pact="ardecline">${esc(t('ar_decline'))}</button></section>`;
+  }
+  async function restoreNow() {
+    try { await arc.restore(); C.toast(t('ar_done')); setTimeout(() => location.reload(), 1200); } catch (e) { C.toast(t('ar_fail', { e: e && e.message || e })); }
+  }
+  function archiveLine() {
+    const s = arc ? arc.info() : {};
+    return `<p class="sub">${esc(s.weekAt ? t('ar_line', { w: s.week, d: C.fmtDT(Date.parse(s.weekAt)), n: s.weekRecords }) : t('ar_none'))}</p>`;
+  }
+  // Dia cujas leituras já passaram para o Dropbox: o ecrã avisa, para ninguém ler zeros como «sem registos»
+  const goneNote = day => arc && arc.needsMerge(day) ? `<p class="banner b-warn">${esc(t('ar_gone', { d: arc.info().clearedBefore }))}</p>` : '';
+  // Redesenha a página inicial sem tirar o foco a um campo em edição (ex.: PIN)
+  const homeFresh = () => { if (S.view === 'home' && !S.modal && !/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) keepScroll(); };
   async function syncDays(manual) {
     const R = window.DayRecords, c = dbCfg();
     if (!R || !c || !window.DropboxUpload) return;
-    if (!dbSess()) { if (manual) C.toast(t('dx_notconnected')); return; }
+    if (!dbLinked()) { if (manual) C.toast(t('dx_notconnected')); return; }
     if (daySyncing) { dayAgain = true; return; }
     daySyncing = true;
     const st = dayStatus(), sent = lsGet(DAY_SENT_KEY, {}), sentGen = lsGet(DAY_GEN_KEY, {});
@@ -247,6 +323,7 @@ window.ProdUI = function (C) {
       const data = await DB.exportAll();
       const tok = await dropboxToken();
       if (!tok) throw new Error('sem sessão');
+      const arch = archive(); if (arch) await arch.state();
       const nowMs = Date.now();
       // v2.3.2: o dia que acabou de terminar é sempre enviado (vazio se não tiver registos), e qualquer dia terminado
       // cujo último envio foi gerado antes do fim é reenviado uma vez — assim a ingestão marca-o como completo.
@@ -259,25 +336,30 @@ window.ProdUI = function (C) {
         for (const day of R.pendingDays(built, dir, sent, fin)) {
           const path = R.dayPath(dir, day), f = built.files[day];
           try {
-            const req = window.DropboxUpload.buildUploadRequest({ accessToken: tok, path, content: JSON.stringify(f.file) });
+            const mg = await joinDay(arch, tok, f.file, path, day, sent);
+            if (mg.same && fin.dayEnd(day) <= mg.remoteAt) { sent[path] = f.hash; sentGen[path] = mg.remoteAt; continue; }
+            const req = window.DropboxUpload.buildUploadRequest({ accessToken: tok, path, content: JSON.stringify(mg.file), keep: !mg.file.manifest.total });
             const r = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body });
-            if (!r.ok) throw new Error('HTTP ' + r.status);
+            if (!r.ok && !(!mg.file.manifest.total && window.DropboxUpload.keptExisting(r.status, await r.text()))) throw new Error('HTTP ' + r.status);
             sent[path] = f.hash; sentGen[path] = Date.parse(f.file.generatedAt); ok++;
           } catch (e) { failed++; lastErr = day + ': ' + (e && e.message || e); console.warn('day upload', day, e); }
         }
       }
+      if (arch) { try { await arch.run(tok, !failed); } catch (e) { failed++; lastErr = (S.lang === 'pt' ? 'cópia: ' : 'copy: ') + (e && e.message || e); console.warn('archive', e); } }
     } catch (e) { failed++; lastErr = String(e && e.message || e); console.warn('day sync', e); }
     lsSet(DAY_SENT_KEY, sent); lsSet(DAY_GEN_KEY, sentGen);
     const t0 = new Date().toISOString();
     lsSet(DAY_STATUS_KEY, { lastTryAt: t0, lastOkAt: failed ? (st.lastOkAt || null) : t0, sentNow: ok, failed, lastError: failed ? lastErr : null, undated });
-    daySyncing = false;
+    daySyncing = false; dayTried = true;
+    if (!manual) homeFresh();   // o aviso de envio sai sozinho da página inicial
     if (manual) C.toast(failed ? t('dx_failed', { n: failed }) : t('dx_sent', { n: ok }));
     if (manual) keepScroll();   // envio automático não redesenha (não tira o foco a um campo em edição)
     if (dayAgain) { dayAgain = false; scheduleDaySync(); }
   }
   DB.onWrite(() => scheduleDaySync());
   // v2.3.2: fecho do dia sem depender de uma gravação — ao voltar à app e a cada 15 min com a app aberta
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleDaySync(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; scheduleDaySync(); if (srLinked()) refreshSilos().then(ok => { if (ok) homeFresh(); }); });
+  window.addEventListener('online', () => scheduleDaySync());   // a rede voltou: envia o que ficou pendente
   setInterval(scheduleDaySync, 15 * 60000);
   // Linha de estado do envio diário (Definições). Falhas ficam visíveis ao operador, não só no console.
   function daySyncLine() {
@@ -422,6 +504,10 @@ window.ProdUI = function (C) {
   }
   // Turno anterior (para as notas de passagem de turno)
   const prevShiftOf = (day, per) => per === 'N' ? { day, period: 'D' } : { day: P.dayBefore(day), period: 'N' };
+  function pointsCard(day, per) {
+    const pv = prevShiftOf(day, per), lo = shiftRec('logout', pv.day, pv.period);
+    return SC && lo ? SC.pointsCard(lo, t('shift_' + pv.period) + ' ' + pv.day) : '';
+  }
   function handoverCard(day, per) {
     const pv = prevShiftOf(day, per), lo = shiftRec('logout', pv.day, pv.period);
     if (!lo || !(lo.handover || lo.comments)) return '';
@@ -454,7 +540,7 @@ window.ProdUI = function (C) {
     const head = (op ? `<div class="banner b-reject">⚠ ${esc(t('logoutMissing', { s: t('shift_' + op.period), d: C.fmtDT(op.t).slice(0, 10), l: op.leader || '' }))}${opSel ? '' : ` <button class="btn small" data-shsel="${esc(op.prodDay)}|${esc(op.period)}">${esc(t('logoutGo'))}</button>`}</div>` : '') + head0;
     const runNow = P.runningStops(S.shiftLog, day, per);
     const runBanner = runNow.length ? `<section class="card"><h3>${esc(t('stopRunTitle'))} (${runNow.length})</h3>${runNow.map(i => `<div class="hold job"><b>${esc(i.code || '')}</b> ${esc(i.description || '')} · <small>${esc(t('stopRunning', { h: C.fmtDT(i.firstStartT || i.startT) }))}</small></div>`).join('')}<p class="sub">${esc(t('stopRunNote'))}</p></section>` : '';
-    if (!li) return head + runBanner + handoverCard(day, per) + `<section class="card"><h3>${esc(t('loginTitle'))}</h3>
+    if (!li) return head + runBanner + pointsCard(day, per) + handoverCard(day, per) + `<section class="card"><h3>${esc(t('loginTitle'))}</h3>
       ${C.pinFld('lg_pin', t('leaderPin'))}
       <div class="sub req">${esc(t('jobsToDo'))}</div>${planHtml(day)}
       <div class="grid2"><label class="fld">${esc(t('sjPick'))}<select id="lg_jobsel"><option value="">—</option>${P.SHIFT_JOBS.filter(k => k !== 'plansifter').map(k => `<option value="${k}">${esc(t('sj_' + k))}</option>`).join('')}</select></label>
@@ -464,7 +550,11 @@ window.ProdUI = function (C) {
       <h4>${esc(t('runTitle'))}</h4>${runFields('lg')}
       ${(() => { const pv = prevShiftOf(day, per), plo = shiftRec('logout', pv.day, pv.period), ok = plo && plo.scalesEnd && P.SCALES.some(k => isNum(plo.scalesEnd[k]));
         // Zhax 15-12-2026: as leituras iniciais vêm do logout do turno anterior (podem ser corrigidas antes de gravar)
-        return `<h4>${esc(t('scalesStart'))}</h4>${ok ? `<p class="sub">${esc(t('scalesFromPrev', { s: t('shift_' + pv.period), d: C.fmtDT(plo.t) }))}</p>` : ''}${scaleInputs('lgs', ok ? plo.scalesEnd : null)}`; })()}
+        // Zhax 23-12-2026: com o logout anterior, o login não pede as balanças — ficam as do logout (só se abrem para corrigir)
+        return ok ? `<h4>${esc(t('scalesStart'))}</h4><p class="sub">${esc(t('scalesFromPrev', { s: t('shift_' + pv.period), d: C.fmtDT(plo.t) }))}</p>
+            <div class="tablewrap"><table class="tbl">${P.SCALES.filter(k => isNum(plo.scalesEnd[k])).map(k => `<tr><td>${esc(t('scale_' + k))}</td><td>${esc(P.fmtScale(plo.scalesEnd[k]))}</td></tr>`).join('')}</table></div>
+            <details><summary>${esc(t('scalesFix'))}</summary>${scaleInputs('lgs', plo.scalesEnd)}</details>`
+          : `<h4>${esc(t('scalesStart'))}</h4>${scaleInputs('lgs', null)}`; })()}
       <label class="fld">${esc(t('comments'))}<textarea rows="2" id="lg_comments"></textarea></label>
       <button class="btn primary big" data-pact="shiftlogin">${esc(t('loginBtn'))}</button></section>`;
     const loginCard = `<section class="card"><h3>${esc(t('loginTitle'))} · ${esc(C.fmtDT(li.t))}</h3>
@@ -475,7 +565,7 @@ window.ProdUI = function (C) {
       ${li.comments ? `<p><small>${esc(li.comments)}</small></p>` : ''}</section>`;
     const range = shiftRange(day, per);
     const sm = P.shiftSummary(day, per, range, { log: S.shiftLog, jobs: S.jobs, now: now(), codes: codes() });
-    if (!lo) return head + loginCard + runBanner + runCard(day, per) + scalesCard(li, null, day, per) + shiftReconCard(li, null) + `<section class="card"><h3>${esc(t('logoutTitle'))}</h3>
+    if (!lo) return head + loginCard + pointsCard(day, per) + runBanner + runCard(day, per) + scalesCard(li, null, day, per) + shiftReconCard(li, null) + `<section class="card"><h3>${esc(t('logoutTitle'))}</h3>
       <div class="kpis"><div><b>${sm.jobs.length}</b><span>${esc(t('ptab_jobs'))}</span></div><div><b>${sm.issues.length}</b><span>${esc(t('ptab_stops'))}</span></div>
         <div><b>${sm.downtimeMin}</b><span>${esc(t('downtimeMin'))}</span></div></div>
       <label class="fld req">${esc(t('stateNow'))}<select id="lo_state"><option value="on">${esc(t('state_on'))}</option><option value="off">${esc(t('state_off'))}</option></select></label>
@@ -487,6 +577,7 @@ window.ProdUI = function (C) {
       <label class="fld">${esc(t('handoverNotes'))}<textarea rows="2" id="lo_handover"></textarea></label>
       ${P.runState(S.shiftLog, day, per, now() + 24 * 3600000).areas.reproc.on ? `<label class="fld req">${esc(t('reprocBags'))}<input inputmode="numeric" id="lo_bags"></label>` : ''}
       ${C.pinFld('lo_pin', t('leaderPin'))}
+      <div id="lo_tabs">${SC ? SC.html(tabChecks(li, day, per)) : ''}</div>
       <div id="lo_check">${logoutCheckHtml(li, day, per)}</div>
       <button class="btn primary big" data-pact="shiftlogout">${esc(t('logoutBtn'))}</button></section>`;
     return head + loginCard + scalesCard(li, lo, day, per) + shiftReconCard(li, lo) + `<section class="card"><h3>${esc(t('logoutTitle'))} · ${esc(C.fmtDT(lo.t))}</h3>
@@ -566,9 +657,11 @@ window.ProdUI = function (C) {
     const tms = now();
     const rec = Object.assign(base(tms), { kind: 'logout', t: tms, prodDay: sel.day, period: sel.period, shift: sel.day + '/' + sel.period, crew: li.crew,
       state: $('#lo_state').value === 'off' ? 'off' : 'on', activitiesPct, activitiesDone: activitiesPct.map(x => itemLabel(x) + ': ' + x.pct + ' %').join('\n'), scalesEnd: sc.values, shiftKg: q.kg, negative: q.negative,
-      dayB1Kg: dayB1, targetKg: target, achievedPct: P.achievedPct(dayB1, target), comments: $('#lo_comments').value.trim(), handover: (($('#lo_handover') || {}).value || '').trim(), by, byRole: w.role, loginUid: li.uid, leaderPin: 'ok', reproc });
+      dayB1Kg: dayB1, targetKg: target, achievedPct: P.achievedPct(dayB1, target), comments: $('#lo_comments').value.trim(), handover: (($('#lo_handover') || {}).value || '').trim(), by, byRole: w.role, loginUid: li.uid, leaderPin: 'ok', reproc,
+      openPoints: SC ? SC.read(tabChecks(li, sel.day, sel.period)).points : [] });
     try { await DB.batch(runOps.ops.concat([{ store: 'shiftLog', op: 'add', obj: rec }])); } catch (e) { return C.toast(t('saveFailed')); }
     S.operator = by; await DB.setConfig('operator', S.operator);
+    if (SC) SC.reset();
     await reload(); C.toast(t('logoutSaved')); keepScroll();
   }
   // v2.15.0: trabalhos marcados no login (ordens do plano + trabalhos do turno), para o % feito no logout
@@ -670,8 +763,32 @@ window.ProdUI = function (C) {
     sc.bad.forEach(k => out.push(t('lmScale', { s: t('scale_' + k) })));
     if (P.runState(S.shiftLog, day, per, now() + 24 * 3600000).areas.reproc.on) { const b = P.num(($('#lo_bags') || {}).value); if (b === null || isNaN(b) || b < 0 || Math.round(b) !== b) out.push(t('lmBags')); }
     // Zhax 15-12-2026 (10:12): as bins D/M e C/M lêem-se uma vez por dia, no turno da manhã — não seguram o logout
+    if (SC) { const r = SC.read(tabChecks(li, day, per)); if (r.missing.length) out.push(SC.missText(r.missing)); }
     if (!/^[A-Za-z0-9]{4}$/.test((($('#lo_pin') || {}).value) || '')) out.push(t('lmPin'));
     return out;
+  }
+  // Zhax 23-12-2026: no logout, cada separador diz se o turno ficou registado; o que não ficou leva o % feito e o motivo (js/shift-close.js)
+  const SC = window.ShiftClose ? window.ShiftClose({ lang: () => S.lang, esc }) : null;
+  function tabChecks(li, day, per) {
+    const range = shiftRange(day, per), ls = { day, period: per }, on = !!(li && li.state === 'on') || P.runState(S.shiftLog, day, per, Math.min(now(), range[1])).areas.production.on;
+    const inSh = x => inShift(x, ls, range), log = P.effectiveLog(S.shiftLog);
+    const smp = L.effective(S.samples || []).filter(inSh), mq = log.filter(x => x.kind === 'maizeQc' && inSh(x));
+    const prodStock = (S.stocks || []).filter(x => x.scope === 'products' && inSh(x));
+    const ME = C.maintEntries ? C.maintEntries() : [], FE = C.fsscEntries ? C.fsscEntries() : [];
+    const ml = window.Maint ? window.Maint.secLog(ME, 'shift', day, per) : { login: null };
+    const fd = window.Fssc ? window.Fssc.oaDay(FE, day) : { login: null };
+    const runs = P.runningStops(S.shiftLog, day, per);
+    const c = [
+      { key: 'stops', tab: 'stops', label: runs.length ? t('stopRunTitle') + ': ' + runs.length : '', ok: true },
+      { key: 'grain', tab: 'grain', label: t('scMaizeQc'), ok: !on || mq.length > 0 },
+      { key: 'qc', tab: 'qc', label: t('scSamples', { n: smp.length }), ok: !on || smp.length > 0 },
+      // as bins de produto lêem-se no turno da manhã (como as D/M e C/M)
+      { key: 'products', tab: 'products', label: t('scProdStock'), ok: per !== 'D' || !on || prodStock.length > 0 },
+      { key: 'maint', tab: 'maint', label: t('scMaint'), ok: !ml.login || !!ml.logout },
+      { key: 'fssc', tab: 'fssc', label: t('scFssc'), ok: !fd.login || !!fd.logout }
+    ];
+    const items = loginItems(li).map((x, i) => ({ i, label: x.label, pct: P.readPct((document.querySelector('.lo_pct[data-i="' + i + '"]') || {}).value) }));
+    return c.concat(window.ShiftClose ? window.ShiftClose.jobChecks(items) : []);
   }
   function logoutCheckHtml(li, day, per) {
     const m = logoutMissing(li, day, per);
@@ -903,13 +1020,14 @@ window.ProdUI = function (C) {
   const dash = v => v === undefined || v === null || v === '' ? '—' : esc(String(v));
   function maizeTable(rows, edit) {
     const f = S.mzForm, opt = (list, v, lab) => `<option value="">—</option>` + list.map(x => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(lab ? lab(x) : x)}</option>`).join('');
-    return `<div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('emptySpace'))}</th><th>${esc(t('quantityKg'))}</th><th>${esc(t('mzType'))}</th><th>${esc(t('mzGrade'))}</th><th>${esc(t('dateFilled'))}</th><th>${esc(t('holdCol'))}</th></tr>
+    // Zhax 23-12-2026: sem «Data de enchimento»; a coluna da retenção só aparece se alguma bin estiver retida
+    const anyHold = rows.some(r => r.hold);
+    return `<div class="tablewrap"><table class="tbl"><tr><th>${esc(t('bin'))}</th><th>${esc(t('emptySpace'))}</th><th>${esc(t('quantityKg'))}</th><th>${esc(t('mzType'))}</th><th>${esc(t('mzGrade'))}</th>${anyHold ? `<th>${esc(t('holdCol'))}</th>` : ''}</tr>
       ${rows.map(r => { const x = edit ? (f.levels[r.id] || {}) : {};
         const dip = edit ? `<input inputmode="decimal" data-mz="${esc(r.id)}|dipM" value="${esc(x.dipM !== undefined ? x.dipM : '')}" style="max-width:80px">` : isNum(Number(r.dipM)) && String(r.dipM || '').trim() !== '' ? esc(String(r.dipM).replace('.', ',')) : '—';
         const ty = edit ? `<select data-mz="${esc(r.id)}|colour">${opt(P.MZ_TYPES, x.colour !== undefined ? x.colour : r.colour, typeName)}</select>` : esc(typeName(r.colour));
         const gr = edit ? `<select data-mz="${esc(r.id)}|grade">${opt(P.SILO_GRADES, x.grade !== undefined ? x.grade : r.grade)}</select>` : dash(r.grade);
-        return `<tr><td><b>${esc(r.id)}</b></td><td>${dip}</td><td>${isNum(r.kg) ? fmtKg(r.kg) : '—'}</td><td>${ty}</td><td>${gr}</td><td>${r.filled ? esc(C.fmtDT(r.filled).slice(0, 10)) : '—'}</td>
-          <td>${r.hold ? `<span class="chip d-reject">${esc(t('onHold'))}</span>` : '—'}</td></tr>`; }).join('')}</table></div>`;
+        return `<tr><td><b>${esc(r.id)}</b></td><td>${dip}</td><td>${isNum(r.kg) ? fmtKg(r.kg) : '—'}</td><td>${ty}</td><td>${gr}</td>${anyHold ? `<td>${r.hold ? `<span class="chip d-reject">${esc(t('onHold'))}</span>` : '—'}</td>` : ''}</tr>`; }).join('')}</table></div>`;
   }
   function gradeTotals(rows) {
     const T = {}; rows.forEach(r => { if (!isNum(r.kg)) return; const g = r.grade || '—'; T[g] = (T[g] || 0) + r.kg; });
@@ -2160,13 +2278,13 @@ window.ProdUI = function (C) {
       <button class="btn" data-nav="prodset">${esc(t('editProdSettings'))}</button></section>
       ${binSettingsCard()}
       <section class="card"><h3>${esc(t('dx_title'))}</h3>
-      <p class="sub">${esc(dbSess() && dbSess().refreshToken ? t('dx_on') : t('dx_off'))}</p>
-      ${daySyncLine()}
-      <button class="btn" data-pact="dbsignin">${esc(t('dx_connect'))}</button> <button class="btn" data-pact="dbsyncnow">${esc(t('dx_sendnow'))}</button> <button class="btn ghost" data-pact="dbsignout">${esc(t('dx_disconnect'))}</button></section>
+      <p class="sub">${esc(allLinked() ? t('dx_all_on') : t('dx_all_off'))}</p>
+      ${daySyncLine()}${archiveLine()}
+      ${allLinked() ? '' : `<button class="btn primary" data-pact="dbsignin">${esc(t('dx_connect'))}</button>`} ${dbLinked() ? `<button class="btn" data-pact="dbsyncnow">${esc(t('dx_sendnow'))}</button>` : ''} ${dbLinked() || srLinked() ? `<button class="btn ghost" data-pact="dbsignout">${esc(t('dx_disconnect'))}</button>` : ''}</section>
       <section class="card"><h3>${esc(t('srdTitle'))}</h3>
-      <p class="sub">${esc(srSess() ? t('srdOn') : t('srdNotConnected'))}</p>
+      <p class="sub">${esc(srLinked() ? t('srdOn') : t('srdNotConnected'))}</p>
       <p class="sub">${esc(S.autoSilo ? t('srdLast', { e: C.fmtDT(Date.parse(S.autoSilo.exportedAt)), f: C.fmtDT(S.autoSilo.fetchedAt), n: S.autoSilo.moves.length }) : t('srdNone'))}${S.autoSiloErr ? ' · ' + esc(S.autoSiloErr) : ''}</p>
-      <button class="btn" data-pact="srdsignin">${esc(t('srdConnect'))}</button> <button class="btn" data-pact="srdnow">${esc(t('srdReadNow'))}</button></section>
+      ${srLinked() ? `<button class="btn" data-pact="srdnow">${esc(t('srdReadNow'))}</button>` : ''}</section>
       <section class="card"><h3>${esc(t('codesTitle'))}</h3>
       <p class="sub">${esc(t('codesSummary', { n: codes().filter(c => c.active !== false).length, s: S.cfgP.codesSource || '', pt: codes().filter(c => c.namePt).length, o: codes().filter(c => c.oee).length }))}</p>
       <button class="btn" data-nav="codes">${esc(t('editCodes'))}</button></section>`;
@@ -2410,7 +2528,6 @@ window.ProdUI = function (C) {
       case 'savedips': return saveDips();
       case 'shiftlogout': return shiftLogout();
       case 'savestop': return saveStop();
-      case 'srdsignin': return siloSignIn();
       case 'srdnow': return refreshSilos().then(ok => { C.toast(ok ? t('srdRead') : t('srdFailed', { e: S.autoSiloErr || t('srdNotConnected') })); keepScroll(); });
       case 'emptybin': return binAction('empty');
       case 'setbin': return binAction('set');
@@ -2419,7 +2536,9 @@ window.ProdUI = function (C) {
       case 'holdcancel': S.holdForm = null; return keepScroll();
       case 'cancelba': S.binAct = null; keepScroll(); return;
       case 'saveprodset': return saveProdSet();
-      case 'dbsignin': return dropboxSignIn();
+      case 'dbsignin': return dxNext();
+      case 'arrestore': return restoreNow();
+      case 'ardecline': if (confirm(t('ar_sure'))) arc.decline().then(() => { keepScroll(); scheduleDaySync(); }); return;
       case 'dbsignout': dropboxSignOut(); keepScroll(); return;
       case 'dbsyncnow': syncDays(true); return;
       case 'savecodes': return saveCodes();
@@ -2439,7 +2558,9 @@ window.ProdUI = function (C) {
   function onInput(el) {
     if (el.dataset && el.dataset.mz && S.mzForm) return onChange(el);
     if (el.dataset && el.dataset.pq && S.pqForm) return onChange(el);
-    if (($('#lo_check')) && (/^lo_|^los_/.test(el.id || '') || el.classList.contains('lo_pct'))) { const sel = shiftSel(), li = shiftRec('login', sel.day, sel.period); if (li) $('#lo_check').innerHTML = logoutCheckHtml(li, sel.day, sel.period); }
+    if (($('#lo_check')) && (/^lo_|^los_/.test(el.id || '') || el.classList.contains('lo_pct') || el.classList.contains('sc-pct') || el.classList.contains('sc-why'))) { const sel = shiftSel(), li = shiftRec('login', sel.day, sel.period);
+      if (li && el.classList.contains('lo_pct') && $('#lo_tabs') && SC) { SC.read(tabChecks(li, sel.day, sel.period)); $('#lo_tabs').innerHTML = SC.html(tabChecks(li, sel.day, sel.period)); }
+      if (li) $('#lo_check').innerHTML = logoutCheckHtml(li, sel.day, sel.period); }
     if (el.id === 'st_start' || el.id === 'st_end') { stopDur(); return true; }
     if (el.dataset.dip) { const o = $('#dipv_' + el.dataset.dip); if (o) o.innerHTML = dipKgText(el.value, P.dipKg(el.value)); return true; }
     if (el.dataset.jbl && S.jobForm) {
@@ -2512,13 +2633,14 @@ window.ProdUI = function (C) {
   // v2.6.0: aviso de envio na página inicial — telemóvel sem ligação ao Dropbox, último envio falhado, ou dia de ontem por enviar
   function uploadIssue() {
     if (!window.DayRecords || !dbCfg()) return null;
-    if (!dbSess()) return t('upNotConnected');
+    if (!dbLinked()) return t('upNotConnected');
     const s = dayStatus();
     if (s.failed) return t('upFailed', { e: s.lastError || '' });
+    if (!dayTried) return null;   // ao abrir, o envio automático corre primeiro; só avisa se não resolver
     const y = L.prodDay(now() - 24 * 3600000);
     if (!lsGet(DAY_SENT_KEY, {})[window.DayRecords.dayPath(dbCfg().recordsDir, y)]) return t('upNotSent', { d: y });
     return null;
   }
   const newRec = tms => base(tms);
-  return { saveMaizeQcRec, syncDays, refreshSilos, sessionShift, shiftFields, weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, stockDue, uploadIssue, newRec };
+  return { restoreCard, goneNote, initArchive: () => { const a = archive(); return a ? a.state() : null; }, saveMaizeQcRec, syncDays, refreshSilos, sessionShift, shiftFields, weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, dropboxLinked: dbLinked, stockDue, uploadIssue, newRec };
 };
