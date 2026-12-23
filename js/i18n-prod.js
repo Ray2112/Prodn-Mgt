@@ -163,8 +163,8 @@
     voidReason: 'Motivo da anulação', name: 'Nome', closeIssue: 'Fechar ocorrência', voidEntry: 'Anular', needTextName: 'Indique o texto e o nome',
     waShiftTitle: 'PRODUÇÃO MOAGEM — {d} turno {s}', x_jobs: 'Ordens',
     bin: 'Silo', content: 'Conteúdo', since: 'desde', setBinNote: 'Definir conteúdo sem ordem exige PIN (ex.: estado inicial).',
-    upNotConnected: 'Este telemóvel não está ligado ao Dropbox: os registos do dia não são enviados. Ligue em Definições.', upFailed: 'Envio dos registos falhou: {e}. Use «Enviar agora» em Definições.',
-    upNotSent: 'O dia {d} ainda não foi enviado ao Dropbox. Use «Enviar agora» em Definições.',
+    upNotConnected: 'Este telemóvel não está ligado ao Dropbox: os registos do dia não são enviados. Ligue em Definições.', upFailed: 'O envio dos registos falhou ({e}). A app tenta de novo sozinha; os registos estão guardados neste telemóvel.',
+    upNotSent: 'O dia {d} ainda não foi enviado ao Dropbox. A app tenta de novo sozinha.',
     // v2.9.0 — registos do dia, relatório completo, segurança
     rc_qc: 'CQ', rc_shift: 'Turno', rc_jobs: 'Ordens', rc_grain: 'Grão', rc_bins: 'Bins (leituras)', rc_products: 'Produtos', rc_stops: 'Paragens', rc_maint: 'Manutenção', rc_safety: 'Segurança', rc_acts: 'Actividades', rc_warn: 'Avisos explicados',
     bk_login: 'Login de turno ({s}) — {by}', bk_logout: 'Logout de turno ({s}) — {by}', bk_jobStart: 'Ordem iniciada: {l} · {p} · grão {kg}', bk_jobClose: 'Ordem fechada: {l} · {by}',
@@ -181,6 +181,8 @@
     dipTitle: 'Mergulhos diários — bins de milho sujo B01–B04', dipHelp: 'Espaço vazio D em metros; a app mostra a quantidade. Fica como leitura da manhã das bins.',
     dipDone: 'Mergulho de hoje às {h} por {by}', dipMissing: 'Mergulhos de hoje ainda não registados.', dipSave: 'Gravar mergulhos', dipSaved: 'Mergulhos gravados.',
     // v2.8.4 — Dropbox em português e inglês (Zhax, 13-11-2026: tudo na língua escolhida)
+    updNoNet: 'sem rede para o Dropbox (a ligação mantém-se; tenta de novo sozinha)',
+    dx_all_on: 'Ligado neste telemóvel. Os registos são enviados e os dados lidos automaticamente; não é preciso ligar de novo.', dx_all_off: 'Ligação em falta neste telemóvel. Toque em «Ligar ao Dropbox» uma vez e autorize os dois pedidos (envio e leitura dos silos).',
     dx_title: 'Dropbox (saldos das bins e registos diários)', dx_on: 'Ligado neste dispositivo. O bins-status.json e os registos do dia são enviados após cada gravação.',
     dx_off: 'Não ligado. Sem ligação, nada é enviado (os registos continuam guardados neste dispositivo).', dx_connect: 'Ligar ao Dropbox', dx_sendnow: 'Enviar agora', dx_disconnect: 'Desligar',
     dx_nomodule: 'Dropbox: módulo em falta.', dx_cancelled: 'Dropbox: ligação cancelada ({e}).', dx_mismatch: 'Dropbox: resposta não confere. Tente ligar de novo.', dx_refused: 'Dropbox recusou o código ({s}).',
@@ -404,8 +406,8 @@
     voidReason: 'Reason for voiding', name: 'Name', closeIssue: 'Close issue', voidEntry: 'Void', needTextName: 'Enter the text and the name',
     waShiftTitle: 'MILL PRODUCTION — {d} {s} shift', x_jobs: 'Jobs',
     bin: 'Bin', content: 'Content', since: 'since', setBinNote: 'Setting content without a job needs the PIN (e.g. initial state).',
-    upNotConnected: 'This phone is not connected to Dropbox: the day records are not sent. Connect in Settings.', upFailed: 'Sending the records failed: {e}. Use "Enviar agora" in Settings.',
-    upNotSent: 'Day {d} has not been sent to Dropbox yet. Use "Enviar agora" in Settings.',
+    upNotConnected: 'This phone is not connected to Dropbox: the day records are not sent. Connect in Settings.', upFailed: 'Sending the records failed ({e}). The app retries by itself; the records are saved on this phone.',
+    upNotSent: 'Day {d} has not been sent to Dropbox yet. The app retries by itself.',
     // v2.9.0 — day records, full report, safety
     rc_qc: 'QC', rc_shift: 'Shift', rc_jobs: 'Jobs', rc_grain: 'Grain', rc_bins: 'Bins (readings)', rc_products: 'Products', rc_stops: 'Stoppages', rc_maint: 'Maintenance', rc_safety: 'Safety', rc_acts: 'Activities', rc_warn: 'Explained warnings',
     bk_login: 'Shift login ({s}) — {by}', bk_logout: 'Shift logout ({s}) — {by}', bk_jobStart: 'Job started: {l} · {p} · grain {kg}', bk_jobClose: 'Job closed: {l} · {by}',
@@ -422,6 +424,8 @@
     dipTitle: 'Daily dippings — dirty maize bins B01–B04', dipHelp: 'Empty space D in metres; the app shows the quantity. Saved as the bins\' morning reading.',
     dipDone: 'Today\'s dipping at {h} by {by}', dipMissing: 'Today\'s dippings not recorded yet.', dipSave: 'Save dippings', dipSaved: 'Dippings saved.',
     // v2.8.4 — Dropbox in Portuguese and English (Zhax, 13 Nov 2026: everything in the chosen language)
+    updNoNet: 'no network to Dropbox (still connected; retries by itself)',
+    dx_all_on: 'Connected on this phone. Records are sent and data is read automatically; there is no need to connect again.', dx_all_off: 'This phone is not fully connected. Tap "Connect to Dropbox" once and allow both requests (sending and silo reading).',
     dx_title: 'Dropbox (bin balances and day records)', dx_on: 'Connected on this device. bins-status.json and the day records are sent after every save.',
     dx_off: 'Not connected. Without a connection nothing is sent (records stay saved on this device).', dx_connect: 'Connect to Dropbox', dx_sendnow: 'Send now', dx_disconnect: 'Disconnect',
     dx_nomodule: 'Dropbox: module missing.', dx_cancelled: 'Dropbox: connection cancelled ({e}).', dx_mismatch: 'Dropbox: response does not match. Try connecting again.', dx_refused: 'Dropbox refused the code ({s}).',

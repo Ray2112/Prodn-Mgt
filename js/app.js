@@ -1507,6 +1507,8 @@
     setInterval(() => refreshRollHours().then(ok => { if (ok && S.view === 'maint') render(); }), 3600000);
     setInterval(() => { const c = $('#clock'); if (c) c.textContent = fmtTime(Date.now()); }, 15000);
     setInterval(checkOverdue, 60000);
+    // Pede ao browser que não apague os dados desta app (registos e ligação ao Dropbox) quando faltar espaço
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   // Horas de marcha das linhas para os rolos: roll-hours.json que o pipeline põe em /Apps/Mill-CD/ (coluna "Hours Run" do OEE).
@@ -1541,7 +1543,7 @@
     const res = [];
     const step = async (k, fn) => { try { const r = await fn(); res.push((r === false ? '– ' : '✓ ') + t(k)); } catch (e) { res.push('✗ ' + t(k)); } };
     let tok = null; try { tok = await PU.dropboxToken(); } catch (e) { tok = null; }
-    if (!tok) { res.push('✗ ' + t('updOff')); } else {
+    if (!tok) { res.push('✗ ' + t(PU.dropboxLinked() ? 'updNoNet' : 'updOff')); } else {
       await step('updSend', () => PU.syncDays ? PU.syncDays(false) : null);
       await step('updPlan', () => refreshPlan());
     await step('updRolls', () => refreshRollHours());
