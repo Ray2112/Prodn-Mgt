@@ -266,6 +266,49 @@ window.ProdUI = function (C) {
     clearTimeout(dayTimer);
     dayTimer = setTimeout(syncDays, dbCfg().recordsDebounceMs || 5000);
   }
+  // Zhax 23-12-2026: cópia semanal, protecção e limpeza (js/archive.js)
+  const DAY_MERGED_KEY = 'mill-qc.dayMerged.v1';
+  let arc = null;
+  function archive() {
+    const R = window.DayRecords;
+    if (arc || !window.Archive || !R || !S.deviceId) return arc;
+    arc = window.Archive.make({ app: 'mill-qc', tag: 'FMO_MillQC', stores: R.STORES, stockStores: ['jobs', 'binEvents', 'binStock', 'grainMoves'], settings: 'config',
+      keyOf: s => R.QC_STORES.indexOf(s) >= 0 ? 'id' : 'uid', version: P.VERSION, deviceId: () => S.deviceId,
+      stateGet: () => DB.getConfig('archive'), stateSet: v => DB.setConfig('archive', v), exportAll: DB.exportAll, clear: DB.clearCopied,
+      restore: async d => { const pins = S.rolePins; await DB.importAll(d); if (pins) await DB.setConfig('rolePins', pins); },
+      valid: d => L.validBackup(d) && P.validProdBackup(d), today: () => L.prodDay(Date.now()), dayOf: (s, r) => R.dayOf(s, r, L.prodDay),
+      openWarnings: list => L.openQcWarnings(list, null, NaN), onChange: () => homeFresh(), onCleared: () => C.reloadAll(), read: async p => readOwn(await dropboxToken(), p) });
+    return arc;
+  }
+  async function readOwn(tok, path) {
+    const r = await fetch('https://content.dropboxapi.com/2/files/download', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Dropbox-API-Arg': JSON.stringify({ path }) } });
+    if (r.status === 409) return null;
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+  // Primeiro envio de um dia por este telemóvel, ou dia cujas leituras já saíram da app: junta-se ao que está no Dropbox, nunca o substitui
+  async function joinDay(arch, tok, file, path, day, sent) {
+    const merged = lsGet(DAY_MERGED_KEY, {}), R = window.DayRecords;
+    if (!file.manifest.total || !window.Archive || (sent[path] && !merged[path] && !(arch && arch.needsMerge(day)))) return { file };
+    const remote = await readOwn(tok, path), m = window.Archive.mergeDay(file, remote, R.STORES, (s, r) => String(R.QC_STORES.indexOf(s) >= 0 ? r.id : r.uid), R.hashOf);
+    if (m.extra) { merged[path] = 1; lsSet(DAY_MERGED_KEY, merged); }
+    return { file: m.file, same: !!(remote && remote.manifest && remote.manifest.contentHash === m.file.manifest.contentHash), remoteAt: remote ? Date.parse(remote.generatedAt) : 0 };
+  }
+  // Telemóvel sem dados e com uma cópia no Dropbox: oferece trazê-la de volta (página inicial)
+  function restoreCard() {
+    const o = arc && arc.offer(); if (!o) return '';
+    return `<section class="card warnbox"><h3>${esc(t('ar_title'))}</h3><p>${esc(t('ar_text', { d: C.fmtDT(Date.parse(o.at)), n: o.records }))}</p>
+      <button class="btn primary big" data-pact="arrestore">${esc(t('ar_restore'))}</button><button class="btn ghost" data-pact="ardecline">${esc(t('ar_decline'))}</button></section>`;
+  }
+  async function restoreNow() {
+    try { await arc.restore(); C.toast(t('ar_done')); setTimeout(() => location.reload(), 1200); } catch (e) { C.toast(t('ar_fail', { e: e && e.message || e })); }
+  }
+  function archiveLine() {
+    const s = arc ? arc.info() : {};
+    return `<p class="sub">${esc(s.weekAt ? t('ar_line', { w: s.week, d: C.fmtDT(Date.parse(s.weekAt)), n: s.weekRecords }) : t('ar_none'))}</p>`;
+  }
+  // Dia cujas leituras já passaram para o Dropbox: o ecrã avisa, para ninguém ler zeros como «sem registos»
+  const goneNote = day => arc && arc.needsMerge(day) ? `<p class="banner b-warn">${esc(t('ar_gone', { d: arc.info().clearedBefore }))}</p>` : '';
   // Redesenha a página inicial sem tirar o foco a um campo em edição (ex.: PIN)
   const homeFresh = () => { if (S.view === 'home' && !S.modal && !/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) keepScroll(); };
   async function syncDays(manual) {
@@ -280,6 +323,7 @@ window.ProdUI = function (C) {
       const data = await DB.exportAll();
       const tok = await dropboxToken();
       if (!tok) throw new Error('sem sessão');
+      const arch = archive(); if (arch) await arch.state();
       const nowMs = Date.now();
       // v2.3.2: o dia que acabou de terminar é sempre enviado (vazio se não tiver registos), e qualquer dia terminado
       // cujo último envio foi gerado antes do fim é reenviado uma vez — assim a ingestão marca-o como completo.
@@ -292,13 +336,16 @@ window.ProdUI = function (C) {
         for (const day of R.pendingDays(built, dir, sent, fin)) {
           const path = R.dayPath(dir, day), f = built.files[day];
           try {
-            const req = window.DropboxUpload.buildUploadRequest({ accessToken: tok, path, content: JSON.stringify(f.file), keep: !f.file.manifest.total });
+            const mg = await joinDay(arch, tok, f.file, path, day, sent);
+            if (mg.same && fin.dayEnd(day) <= mg.remoteAt) { sent[path] = f.hash; sentGen[path] = mg.remoteAt; continue; }
+            const req = window.DropboxUpload.buildUploadRequest({ accessToken: tok, path, content: JSON.stringify(mg.file), keep: !mg.file.manifest.total });
             const r = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body });
-            if (!r.ok && !(!f.file.manifest.total && window.DropboxUpload.keptExisting(r.status, await r.text()))) throw new Error('HTTP ' + r.status);
+            if (!r.ok && !(!mg.file.manifest.total && window.DropboxUpload.keptExisting(r.status, await r.text()))) throw new Error('HTTP ' + r.status);
             sent[path] = f.hash; sentGen[path] = Date.parse(f.file.generatedAt); ok++;
           } catch (e) { failed++; lastErr = day + ': ' + (e && e.message || e); console.warn('day upload', day, e); }
         }
       }
+      if (arch) { try { await arch.run(tok, !failed); } catch (e) { failed++; lastErr = (S.lang === 'pt' ? 'cópia: ' : 'copy: ') + (e && e.message || e); console.warn('archive', e); } }
     } catch (e) { failed++; lastErr = String(e && e.message || e); console.warn('day sync', e); }
     lsSet(DAY_SENT_KEY, sent); lsSet(DAY_GEN_KEY, sentGen);
     const t0 = new Date().toISOString();
@@ -2196,7 +2243,7 @@ window.ProdUI = function (C) {
       ${binSettingsCard()}
       <section class="card"><h3>${esc(t('dx_title'))}</h3>
       <p class="sub">${esc(allLinked() ? t('dx_all_on') : t('dx_all_off'))}</p>
-      ${daySyncLine()}
+      ${daySyncLine()}${archiveLine()}
       ${allLinked() ? '' : `<button class="btn primary" data-pact="dbsignin">${esc(t('dx_connect'))}</button>`} ${dbLinked() ? `<button class="btn" data-pact="dbsyncnow">${esc(t('dx_sendnow'))}</button>` : ''} ${dbLinked() || srLinked() ? `<button class="btn ghost" data-pact="dbsignout">${esc(t('dx_disconnect'))}</button>` : ''}</section>
       <section class="card"><h3>${esc(t('srdTitle'))}</h3>
       <p class="sub">${esc(srLinked() ? t('srdOn') : t('srdNotConnected'))}</p>
@@ -2454,6 +2501,8 @@ window.ProdUI = function (C) {
       case 'cancelba': S.binAct = null; keepScroll(); return;
       case 'saveprodset': return saveProdSet();
       case 'dbsignin': return dxNext();
+      case 'arrestore': return restoreNow();
+      case 'ardecline': if (confirm(t('ar_sure'))) arc.decline().then(() => { keepScroll(); scheduleDaySync(); }); return;
       case 'dbsignout': dropboxSignOut(); keepScroll(); return;
       case 'dbsyncnow': syncDays(true); return;
       case 'savecodes': return saveCodes();
@@ -2555,5 +2604,5 @@ window.ProdUI = function (C) {
     return null;
   }
   const newRec = tms => base(tms);
-  return { saveMaizeQcRec, syncDays, refreshSilos, sessionShift, shiftFields, weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, dropboxLinked: dbLinked, stockDue, uploadIssue, newRec };
+  return { restoreCard, goneNote, initArchive: () => { const a = archive(); return a ? a.state() : null; }, saveMaizeQcRec, syncDays, refreshSilos, sessionShift, shiftFields, weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, dropboxLinked: dbLinked, stockDue, uploadIssue, newRec };
 };

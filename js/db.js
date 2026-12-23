@@ -155,5 +155,14 @@
     });
     return { warnings };
   }
-  root.DB = { open, add, put, all, batch, getConfig, setConfig, setContext, saveSampleBundle, exportAll, importAll, onWrite, DB_NAME, DB_VERSION, FORMAT };
+  // cópia semanal confirmada: apaga só os registos que ainda estão exactamente como na cópia (sem aviso de gravação: não é o operador a gravar)
+  function clearCopied(list) {
+    if (!list.length) return Promise.resolve(0);
+    return open().then(db => new Promise((res, rej) => {
+      const t = db.transaction([...new Set(list.map(x => x.store))], 'readwrite'); let n = 0;
+      list.forEach(x => { const s = t.objectStore(x.store), g = s.get(x.key); g.onsuccess = () => { if (g.result && JSON.stringify(g.result) === x.json) { s.delete(x.key); n++; } }; });
+      t.oncomplete = () => res(n); t.onerror = t.onabort = () => rej(t.error);
+    }));
+  }
+  root.DB = { open, add, put, all, batch, getConfig, setConfig, setContext, saveSampleBundle, exportAll, importAll, clearCopied, onWrite, DB_NAME, DB_VERSION, FORMAT };
 })(window);
