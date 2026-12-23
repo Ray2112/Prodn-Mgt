@@ -246,6 +246,7 @@ window.ProdUI = function (C) {
     // telemóvel sem nenhum registo de produção (novo ou com os dados apagados): não apaga os saldos enviados por outro
     if (!(S.jobs || []).length && !(S.moves || []).length && !(S.stocks || []).length) return;
     try {
+      const arch = archive(); if (arch && await arch.moved()) return;   // os dados passaram para outro computador: não envia saldos antigos
       const tok = await dropboxToken();
       if (!tok) return;
       const req = window.DropboxUpload.buildUploadRequest({ accessToken: tok, path: dbCfg().binsStatusPath, content: JSON.stringify(out) });
@@ -296,6 +297,8 @@ window.ProdUI = function (C) {
   }
   // Telemóvel sem dados e com uma cópia no Dropbox: oferece trazê-la de volta (página inicial)
   function restoreCard() {
+    const mv = arc && arc.info().moved;
+    if (mv) return `<section class="card warnbox"><h3>⚠ ${esc(t('ar_moved_t'))}</h3><p>${esc(t('ar_moved', { d: C.fmtDT(Date.parse(mv.at)) }))}</p><button class="btn ghost" data-pact="arstay">${esc(t('ar_stay'))}</button></section>`;
     const o = arc && arc.offer(); if (!o) return '';
     return `<section class="card warnbox"><h3>${esc(t('ar_title'))}</h3><p>${esc(t('ar_text', { d: C.fmtDT(Date.parse(o.at)), n: o.records }))}</p>
       <button class="btn primary big" data-pact="arrestore">${esc(t('ar_restore'))}</button><button class="btn ghost" data-pact="ardecline">${esc(t('ar_decline'))}</button></section>`;
@@ -324,6 +327,7 @@ window.ProdUI = function (C) {
       const tok = await dropboxToken();
       if (!tok) throw new Error('sem sessão');
       const arch = archive(); if (arch) await arch.state();
+      if (arch && await arch.moved()) { daySyncing = false; dayTried = true; homeFresh(); return; }
       const nowMs = Date.now();
       // v2.3.2: o dia que acabou de terminar é sempre enviado (vazio se não tiver registos), e qualquer dia terminado
       // cujo último envio foi gerado antes do fim é reenviado uma vez — assim a ingestão marca-o como completo.
@@ -345,7 +349,7 @@ window.ProdUI = function (C) {
           } catch (e) { failed++; lastErr = day + ': ' + (e && e.message || e); console.warn('day upload', day, e); }
         }
       }
-      if (arch) { try { await arch.run(tok, !failed); } catch (e) { failed++; lastErr = (S.lang === 'pt' ? 'cópia: ' : 'copy: ') + (e && e.message || e); console.warn('archive', e); } }
+      if (arch) { try { await arch.run(tok, !failed, manual === true); } catch (e) { failed++; lastErr = (S.lang === 'pt' ? 'cópia: ' : 'copy: ') + (e && e.message || e); console.warn('archive', e); } }
     } catch (e) { failed++; lastErr = String(e && e.message || e); console.warn('day sync', e); }
     lsSet(DAY_SENT_KEY, sent); lsSet(DAY_GEN_KEY, sentGen);
     const t0 = new Date().toISOString();
@@ -2502,6 +2506,7 @@ window.ProdUI = function (C) {
       case 'saveprodset': return saveProdSet();
       case 'dbsignin': return dxNext();
       case 'arrestore': return restoreNow();
+      case 'arstay': if (confirm(t('ar_stay_sure'))) arc.stay().then(() => { keepScroll(); scheduleDaySync(); }); return;
       case 'ardecline': if (confirm(t('ar_sure'))) arc.decline().then(() => { keepScroll(); scheduleDaySync(); }); return;
       case 'dbsignout': dropboxSignOut(); keepScroll(); return;
       case 'dbsyncnow': syncDays(true); return;
