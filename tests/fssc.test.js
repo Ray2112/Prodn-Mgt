@@ -199,3 +199,13 @@ console.log('fssc: ' + n + ' testes OK');
   assert.deepStrictEqual([by('u1').reasons, by('u1').reason, by('u2').reasons], [['foreign'], 'foreign', ['taste']], 'correcção antiga só com reason');
   console.log('fssc vários motivos: OK');
 }
+{ // Zhax 24-12-2026: trazer de volta reclamações de um ficheiro diário
+  const F = require('../js/fssc.js');
+  const c = { kind: 'complaint', prodDay: '2026-12-01', received: '2026-12-01', customer: 'TESTE', product: 'Fuba 2', lot: 'L1', reason: 'other', description: 'x', owner: 'QC', due: '2026-12-08', by: 'QC' };
+  const day = { test: false, records: { fssc: [{ ...c, uid: 'a', ref: 'R/1' }, { ...c, uid: 'b', ref: 'r/2' }, { ...c, uid: 'd', ref: 'R/4' }, { kind: 'complaintUpd', uid: 'u', prodDay: '2026-12-02', complaintUid: 'a', remedy: 'y', by: 'QC' }, { kind: 'void', uid: 'v', prodDay: '2026-12-02', voids: 'd' }] } };
+  const m = F.missingComplaints(day, [{ ...c, uid: 'z', ref: 'R/2' }]);
+  assert.deepStrictEqual(m.map(x => [x.complaint.uid, x.sameRef, x.records.map(r => r.uid)]), [['a', false, ['a', 'u']], ['b', true, ['b']]]);
+  assert.deepStrictEqual(F.missingComplaints(day, day.records.fssc), []); assert.deepStrictEqual(F.missingComplaints({}, []), []);
+  assert.deepStrictEqual(F.missingComplaints(Object.assign({}, day, { test: true }), []), []);
+  console.log('fssc reclamações de volta: OK');
+}

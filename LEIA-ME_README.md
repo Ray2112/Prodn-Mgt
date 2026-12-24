@@ -1,5 +1,7 @@
-# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.38.1
+# FMO - Moagem de Milho (antes Prodn-Mgt) · v2.38.2
 
+> **v2.38.2 (24-12-2026):** Reclamações — «Importar formulário» aceita também um ficheiro diário do Dropbox (.json) e traz de volta as reclamações que faltam na app, com a identificação original.
+>
 > **v2.38.1 (23-12-2026):** mudança segura de computador — depois de «Trazer os dados de volta» noutro computador, o antigo avisa para não registar e deixa de enviar. «Enviar agora» actualiza sempre a cópia de segurança.
 >
 > **v2.38.0 (23-12-2026):** fecho do turno — no logout cada separador (Paragens, Grão, Produtos, CQ, Manutenção, FSSC, trabalhos) tem de estar completo ou levar % feito e motivo; esses pontos aparecem ao turno seguinte como «Pontos em aberto». Login do turno usa as leituras das balanças do logout anterior. Avarias: máquina e tipo de avaria (sem n.º de técnicos). Rolos: fila de espera primeiro, registo de todos os rolos com histórico de reestriagem até ser abatido, iniciar vários rolos de uma vez. FSSC: separador «Consumíveis» (materiais de limpeza, % do mínimo, aviso). Reclamações: 2 anos (abertas e fechadas), importação de PDF. Manutenção: importar ordem de compra ou lista em PDF ou Excel, com artigos novos para o catálogo e análise das compras. Grão: sem «data de enchimento»; retenção só quando houver. Cópia semanal no Dropbox e limpeza de leituras antigas (ver Definições).
