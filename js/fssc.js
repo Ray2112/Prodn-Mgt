@@ -188,6 +188,16 @@
     if (!txt(o.by)) e.push('by');
     return e;
   }
+  // Zhax 24-12-2026: reclamações de um ficheiro diário do Dropbox que não estão na app (com o seguimento e as correcções de cada uma).
+  // Mantêm o uid, para não contarem duas vezes nos relatórios. sameRef = já há na app outra reclamação com a mesma referência
+  function missingComplaints(file, entries) {
+    const all = file && !file.test && ((file.records && file.records.fssc) || file.fssc), have = new Set((entries || []).map(e => e.uid));
+    if (!Array.isArray(all)) return [];
+    const ref = c => txt(c.ref).toUpperCase(), refs = new Set(effective(entries || []).filter(e => e.kind === 'complaint' && ref(e)).map(ref));
+    const E = effective(all.filter(e => e && typeof e.uid === 'string' && !e.test && DAY_RE.test(e.prodDay || '')));
+    return E.filter(e => e.kind === 'complaint' && !have.has(e.uid) && !validateComplaint(e).length)
+      .map(c => ({ complaint: c, sameRef: !!ref(c) && refs.has(ref(c)), records: [c].concat(E.filter(e => (e.kind === 'complaintUpd' || e.kind === 'complaintEdit') && e.complaintUid === c.uid && !have.has(e.uid))) }));
+  }
   // Estado de cada reclamação: campos de seguimento = o último texto registado de cada um; fechada pelo último 'closed'
   function complaints(entries, today) {
     const E = effective(entries);
@@ -331,6 +341,6 @@
     return e;
   }
   const api = { cleanStock, validateCleanCount, ytd, monthPlan, oaDay, adequacy, validateTraining, validateAttendance, namesOf, trainings, trainingMonth, KINDS, GRADES, POINTS, CAP, DOC_STATUS, CLOSE_BY_DAY, COMPLAINT_REASONS, reasonsOf, CUSTOMER_TYPES, monthOf, addMonths, addMonthsDay, effective, applicable,
-    validateGrade, validateDoc, docs, docCoverage, grades, score, bandOf, monthState, actions, complaintId, validateComplaint, validateComplaintUpd, validateComplaintEdit, EDIT_FIELDS, complaints, warnings };
+    validateGrade, validateDoc, docs, docCoverage, grades, score, bandOf, monthState, actions, complaintId, validateComplaint, validateComplaintUpd, validateComplaintEdit, EDIT_FIELDS, complaints, missingComplaints, warnings };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Fssc = api;
 })(typeof window !== 'undefined' ? window : this);
