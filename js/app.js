@@ -1494,6 +1494,7 @@
     // Conformidade FSSC 22000: área da moagem; scores separados da Grain-Mgt (Zhax, 28-10-2026)
     FU = window.FsscUI({ lang: () => S.lang, esc, toast, render, area: 'mill', training: true,
       load: () => DB.all('fssc'), add: rec => { const f = shiftFieldsFor(Date.now()); return DB.add('fssc', Object.assign({ uid: mUid(), deviceId: S.deviceId || null, prodDay: f.prodDay, period: f.period, shift: f.prodDay + '/' + f.period, crew: f.crew }, rec)); },   // Zhax 18-12-2026: registo FSSC fica no turno aberto
+      addBack: recs => { PU.joinDays(recs.map(r => r.prodDay)); return DB.batch(recs.map(r => ({ store: 'fssc', op: 'add', obj: Object.assign({}, r) }))); },
       operator: () => S.operator, pin: pin => checkPin(pin, null, 'fssc').then(r => ({ ok: !!r.ok, msg: r.ok ? '' : pinMsg(r) })),
       complaints: true, products: () => [].concat(...products().map(p => PCOLS.map(c => prodCombo(p.id, c)))) /* 22-12-2026: «Fuba Amarela 2» */, who: whoIn('fssc'), roleTitles: () => PIN_ROLES.map(roleTitle) });
     // Zhax 14-12-2026: o que se escreve fica até «Cancelar» ou gravar com sucesso (js/drafts.js)

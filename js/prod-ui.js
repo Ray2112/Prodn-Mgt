@@ -2646,6 +2646,8 @@ window.ProdUI = function (C) {
     if (!lsGet(DAY_SENT_KEY, {})[window.DayRecords.dayPath(dbCfg().recordsDir, y)]) return t('upNotSent', { d: y });
     return null;
   }
+  // Registos trazidos de volta para um dia: o ficheiro desse dia no Dropbox passa a ser juntado, nunca substituído
+  function joinDays(days) { const m = lsGet(DAY_MERGED_KEY, {}); days.forEach(d => { m[window.DayRecords.dayPath(dbCfg().recordsDir, d)] = 1; }); lsSet(DAY_MERGED_KEY, m); }
   const newRec = tms => base(tms);
-  return { restoreCard, goneNote, initArchive: () => { const a = archive(); return a ? a.state() : null; }, saveMaizeQcRec, syncDays, refreshSilos, sessionShift, shiftFields, weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, dropboxLinked: dbLinked, stockDue, uploadIssue, newRec };
+  return { restoreCard, goneNote, joinDays, initArchive: () => { const a = archive(); return a ? a.state() : null; }, saveMaizeQcRec, syncDays, refreshSilos, sessionShift, shiftFields, weekCard, maizeQcCard, holdsCard, autoHold, productBinIds, prodOn, logoutIssue, holdIssues, siloFeedIssue, shiftIssue, load, reload, view, viewProdSet, viewCodes, settingsCard, homeLine, onClick, onInput, onChange, CLICK_SEL, dropboxToken, dropboxLinked: dbLinked, stockDue, uploadIssue, newRec };
 };
